@@ -47,7 +47,81 @@ EOL
 [ $(uname -m) == "x86_64" ] && Arch=amd64 || Arch=arm64
 USER_AGENT="Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$crVersion Mobile Safari/537.36"
 
-formulaeUpdate() {
+case "$(sw_vers --productVersion)" in
+  27.*) codename="GoldenGate" ;;
+  26.*) codename="Tahoe" ;;
+  15.*) codename="Sequoia" ;;
+  14.*) codename="Sonoma" ;;
+  13.*) codename="Ventura" ;;
+  12.*) codename="Monterey" ;;
+  11.*) codename="BigSur" ;;
+  10.15*) codename="Catalina" ;;
+  10.14*) codename="Mojave" ;;
+  10.13*) codename="HighSierra" ;;
+  10.12*) codename="Sierra" ;;
+  10.11*) codename="ElCapitan" ;;
+  10.10*) codename="Yosemite" ;;
+  10.9*) codename="Mavericks" ;;
+  10.8*) codename="MountainLion" ;;
+  10.7*) codename="Lion" ;;
+  10.6*) codename="SnowLeopard" ;;
+esac
+
+installPkg() {
+  fileName=$(basename $dlUrl)
+
+  echo -e "$running Downloading $fileName from $dlUrl.."
+  while true; do
+    curl -L --progress-bar -C - -o $HOME/Downloads/$fileName $dlUrl && break || sleep 5
+  done
+
+  echo -e "$running Installing $fileName package.."
+  sudo installer -pkg ~/Downloads/$fileName -target "/Volumes/Macintosh HD" -allowUntrusted &>/dev/null && { echo "success"; rm -f ~/Downloads/$fileName; } || echo "failure"
+}
+
+installPort() {
+  ghRespJson=$(curl -sL https://api.github.com/repos/macports/macports-base/releases/latest)
+  if jq --version &>/dev/null; then
+    dlUrl=$(jq -r --arg ew "-$codename.pkg" '.assets[] | select(.name | endswith($ew)) | .browser_download_url' <<< "$ghRespJson")
+  else
+    dlUrl=$(grep -o '"browser_download_url": *"[^"]*"' <<< "$ghRespJson" | sed 's/.*"\(https[^"]*\)"/\1/' | grep -- "-${codename}.pkg$")
+  fi
+  installPkg
+}
+
+installBrew() {
+  if [ $(uname -m) == "x86_64" ]; then
+    dlUrl="https://github.com/Homebrew/brew/releases/download/6.0.22/Homebrew.pkg"; installPkg
+  else
+    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  fi
+}
+
+portUpdate() {
+  if grep -q "^$1" <<< "$outdatedPorts"; then
+    echo -e "$running Upgrading $1 ports"
+    sudo port -N upgrade $1 &>/dev/null
+  fi
+}
+
+portInstall() {
+  if grep -q "$1" <<< "$installedPorts"; then
+    portUpdate "$1"
+  else
+    echo -e "$running Installing $1 ports.."
+    sudo port -N install $1 &>/dev/null
+  fi
+}
+
+portUninstall() {
+  installedPorts=$(port installed)
+  if grep -q "$1" <<< "$installedPorts"; then
+    echo -e "$running Uninstalling $1 ports.."
+    sudo port -N uninstall $1
+  fi
+}
+
+brewUpdate() {
   formulae=$1
   if echo "$outdatedFormulae" | grep -q "^$formulae" 2>/dev/null; then
     echo -e "$running Upgrading $formulae formulae.."
@@ -55,17 +129,17 @@ formulaeUpdate() {
   fi
 }
 
-formulaeInstall() {
+brewInstall() {
   formulae=$1
   if echo "$formulaeList" | grep -q "$formulae" 2>/dev/null; then
-    formulaeUpdate "$formulae"
+    brewUpdate "$formulae"
   else
     echo -e "$running Installing $formulae formulae.."
     brew install "$formulae" > /dev/null 2>&1
   fi
 }
 
-formulaeUninstall() {
+brewUninstall() {
   formulaeList=$(brew list 2>/dev/null)
   formulae=$1
   if echo "$formulaeList" | grep -q "$formulae" 2>/dev/null; then
@@ -74,34 +148,45 @@ formulaeUninstall() {
   fi
 }
 
-dependencies() {
-  brew --version >/dev/null 2>&1 && brew update > /dev/null 2>&1 || /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-  formulaeList=$(brew list 2>/dev/null)
-  outdatedFormulae=$(brew outdated 2>/dev/null)
+pkgUninstall() { grep -qE '^(ca-certificates|android-platform-tools|android-commandlinetools)$' <<< "$1" && brewUninstall "$1" || portUninstall "$1"; }
 
-  formulaeInstall "bash"  # bash update
-  formulaeInstall "grep"  # grep update
-  formulaeInstall "curl"  # curl update
-  formulaeInstall "aria2"  # aria2 install/update
-  formulaeInstall "ca-certificate"  # ca-certificate update
-  formulaeInstall "jq"  # jq install/update
-  formulaeInstall "pv"  # pv install/update
+dependencies() {
+  port version &>/dev/null && sudo port selfupdate &>/dev/null || installPort
+  installedPorts=$(port installed 2>/dev/null); outdatedPorts=$(port outdated 2>/dev/null)
+  brew --version &>/dev/null && brew update &>/dev/null || installBrew
+  formulaeList=$(brew list 2>/dev/null); outdatedFormulae=$(brew outdated 2>/dev/null)
+
+  portInstall "bash"  # bash update
+  portInstall "grep"  # grep update
+  curlV=$(curl -V | head -1 | awk '{print $2}')
+  if [ $(cut -d. -f1 <<< $curlV) -lt 8 ] || [ $(cut -d. -f2 <<< $curlV) -lt 19 ]; then
+    portInstall "curl"
+    grep -qF 'export PATH="/opt/local/bin:$PATH"' ~/.zshrc || echo 'export PATH="/opt/local/bin:$PATH"' >> ~/.zshrc
+  fi
+  portInstall "aria2"  # aria2 install/update
+  brewInstall "ca-certificate"  # ca-certificate update
+  portInstall "jq"  # jq install/update
+  [ $(uname -m) == "x86_64" ] && portInstall "pv" || pkgInstall "pv"  # brew porvide newer version of pv than port
+  portInstall "pup"
   if [ "$(pup --version 2>/dev/null)" != "0.4.0" ]; then
-    pkgInstall "go"
+    portInstall "go"
     echo -e "$running Installing pup utility.."
     go install github.com/ericchiang/pup@latest &>/dev/null
     sudo cp ~/go/bin/pup /usr/local/bin/pup
   fi
-  formulaeInstall "protobuf"  # protoc install/update
-  formulaeInstall "android-platform-tools"  # android-platform-tools install/update
-  formulaeInstall "openjdk"  # java install/update
-  grep -q 'export PATH="/usr/local/opt/openjdk/bin:$PATH"' ~/.zshrc 2>/dev/null || echo 'export PATH="/usr/local/opt/openjdk/bin:$PATH"' >> ~/.zshrc
-  formulaeInstall "android-commandlinetools"
+  [ $(uname -m) == "x86_64" ] && portInstall "protobuf" || brewInstall "protobuf"  # protoc install/update
+  brewInstall "android-platform-tools"  # android-platform-tools install/update
+  jdk=$(port search -q openjdk | grep -E "^openjdk[0-9]+$" | tail -1)
+  jv="${jdk#openjdk}"
+  portInstall "$jdk"  # java install/update
+  line="export JAVA_HOME=\"$(/usr/libexec/java_home -v $jv)\""; grep -qF "$line" ~/.zshrc 2>/dev/null || echo "$line" >> ~/.zshrc
+  brewInstall "android-commandlinetools"
   aapt2=(/usr/local/share/android-commandlinetools/build-tools/*/aapt2) && aapt2="${aapt2[-1]}"
   if [ ! -f $aapt2 ]; then
     yes | /usr/local/bin/sdkmanager --licenses
     /usr/local/bin/sdkmanager $(/usr/local/bin/sdkmanager --list | grep "^  build-tools;" | awk '{print $1}' | tail -1)
   fi
+
   # https://github.com/aria2/aria2/issues/1920
   aria2Executing=$(aria2c -q -d "$HOME" -o aria2Executing -U "User-Agent: $USER_AGENT" --header="Referer: https://one.one.one.one/" --ca-certificate="/etc/ssl/cert.pem" --async-dns=true --async-dns-server="$cloudflareIP" "https://one.one.one.one/")
   if echo "$aria2Executing" | grep -q "--async-dns=true" 2>/dev/null; then
@@ -113,16 +198,14 @@ dependencies() {
     else
       sudo xattr -d com.apple.quarantine /usr/local/bin/aria2c && aria2c -v | head -1 | awk '{print $3}'
     fi
-    rm -f ~/aria2Executing
-  else
-    rm -f ~/aria2Executing
   fi
+  rm -f ~/aria2Executing
 }
 [ "$AutoUpdatesDependencies" == true ] && checkInternet && dependencies
 
 aapt2=(/usr/local/share/android-commandlinetools/build-tools/*/aapt2) && aapt2="${aapt2[-1]}"
 apksigner=("/usr/local/share/android-commandlinetools/build-tools/"*/apksigner) && apksigner="${apksigner[-1]}"
-keytools=(/usr/local/opt/openjdk*/bin/keytool); keytool="${keytools[0]}"
+keytool="/opt/local/Library/Java/JavaVirtualMachines/jdk-$jv-macports.jdk/Contents/Home/bin/keytool"
 
 getSerial() {
   deviceCount=$(adb devices | grep -c "device$")
