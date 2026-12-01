@@ -378,11 +378,11 @@ getDownloadLink() {
   
     if [ "$fileType" == "Download APK" ]; then
       file_ext=".apk"
-      CERTIFICATE=$(<<< "$downloadButtonHTML" awk '/<h4>APK certificate fingerprints<\/h4>/,/<h5>The cryptographic signature guarantees/' | sed -n 's/.*Certificate: *<span[^>]*>\([^<]*\)<\/span.*/\1/p' | head -n1)
+      CERTIFICATE=$(<<< "$downloadButtonHTML" awk '/<h4>APK certificate fingerprints<\/h4>/,/<h5>The cryptographic signature guarantees/' | sed -n 's/.*Certificate: *<span[^>]*>\([^<]*\)<\/span.*/\1/p' | head -n1 | html2text)
       SHA256=$(<<<"$downloadButtonHTML" awk '/<h4>APK file hashes<\/h4>/,/<h5>Verify the file you downloaded/' | sed -n 's/.*SHA-256: *<span[^>]*>\([0-9a-fA-F]\{64\}\)<\/span.*/\1/p' | head -n1)
     else
       file_ext=".apkm"
-      CERTIFICATE=$(<<< "$downloadButtonHTML" awk '/<h4>APK certificate fingerprints<\/h4>/,/<h5>The cryptographic signature of each APK/' | sed -n 's/.*Certificate: *<span[^>]*>\([^<]*\)<\/span.*/\1/p' | head -n1)
+      CERTIFICATE=$(<<< "$downloadButtonHTML" awk '/<h4>APK certificate fingerprints<\/h4>/,/<h5>The cryptographic signature of each APK/' | sed -n 's/.*Certificate: *<span[^>]*>\([^<]*\)<\/span.*/\1/p' | head -n1 | html2text)
       SHA256=$(<<<"$downloadButtonHTML" awk '/<h4>APK bundle file hashes<\/h4>/,/<h5>Verify the APK bundle file you downloaded/' | sed -n 's/.*SHA-256: *<span[^>]*>\([0-9a-fA-F]\{64\}\)<\/span.*/\1/p' | head -n1)
     fi
 

@@ -54,6 +54,51 @@ codebergSearch() {
   fi
 }
 
+# Codeberg api is explicitly blocking search queries with 429 (Too Many Requests)
+codebergWebSearch() {
+  codebergReposUrl="https://codeberg.org/api/v1/repos"
+  while true; do read -r -p ">> Enter repoName: " repoName; [[ "$repoName" =~ ^[Qq] ]] && repoName=; break; [ -n "$repoName" ] && break || echo -e "$notice Please enter a valid repoName!"; done
+  if [ -n "$repoName" ]; then
+    repo_name=$(echo $repoName  | sed 's/ /%20/g')
+    curl -fsL "https://codeberg.org/" &>/dev/null
+    [ ${PIPESTATUS[0]} -ne 0 ] && { open "https://status.codeberg.org/status/codeberg"; return 1; }
+    page=1
+    while true; do
+      searchJson=$(curl -sL "https://codeberg.org/explore/repos?q=gadgetbridge&only_show_relevant=true&sort=moststars&page=${page}" | pup '.flex-list json{}' | jq '[.[]? | .[]? | .[]? | select(.class=="flex-item") | {full_name: ([.. | objects | select(.class=="text primary name" and (.href|test("^/[^/]+/[^/]+$"))) | .href | ltrimstr("/")] | first), language: ([.. | objects | select(.class=="flex-text-inline" and (.href//""|test("language="))) | .text] | first), stars_count: ([.. | objects | select(.class=="flex-text-inline" and ((.["aria-label"]//"")|test(" stars?$"))) | .["aria-label"]] | first // "0" | split(" ")[0] | tonumber), forks_count: ([.. | objects | select(.class=="flex-text-inline" and ((.["aria-label"]//"")|test(" forks?$"))) | .["aria-label"]] | first // "0" | split(" ")[0] | tonumber), description: ([.. | objects | select(.class=="flex-item-body" and (.text//""|length>0)) | .text] | first), topics: ([.. | objects | select(.class=="repo-topics") | .children[]? | objects | select(.class=="ui label") | .text] | unique), updated_at: ([.. | objects | select(.datetime) | .datetime] | first), has_archived: (any(.. | objects; .text=="Archived"))}]')
+      full_names=($(jq -r '.[].full_name' <<< "$searchJson"))
+      mapfile -t descriptions < <(jq -r '.[].description' <<< "$searchJson")
+      mapfile -t languages < <(jq -r '.[].language' <<< "$searchJson")
+      stars_counts=($(jq -r '.[].stars_count' <<< "$searchJson"))
+      forks_counts=($(jq -r '.[].forks_count' <<< "$searchJson"))
+      updated_ats=($(jq -r '.[].updated_at' <<< "$searchJson"))
+      has_archiveds=($(jq -r '.[].has_archived' <<< "$searchDataJson"))
+      mapfile -t topicss < <(jq -r '.[].topics[]' <<< "$searchDataJson")
+      availableRepo=()
+      for ((i=0; i<${#full_names[@]}; i++)); do
+        description=$(html2text <<< "${descriptions[i]}")
+        availableRepo+=("${full_names[i]} - $description")
+      done
+      [ $page -ne 1 ] && availableRepo+=(Previous)
+      availableRepo+=(Next)
+      if menu availableRepo bButtons; then
+        if [ "${availableRepo[selected]}" == "Previous" ]; then
+          ((page--))
+        elif [ "${availableRepo[selected]}" == "Next" ]; then
+          ((page++))
+        else
+          full_name="${full_names[selected]}"
+          echo "selected: $full_name"
+          return
+        fi
+      else
+        return 1
+      fi
+    done
+  else
+    return 1
+  fi
+}
+
 codebergLatestReleases() {
   codebergLatestReleasesUrl="$codebergReposUrl/${full_name}/releases/latest"
   latestReleasesJson=$(curl -sL "$codebergLatestReleasesUrl")
@@ -190,7 +235,7 @@ IzzyOnDroidSearch() {
       mapfile -t changelogUrls < <(jq -r '.. | select(.text? == "Changelog") | .href' <<< "$approwJson")  # Changelog Url
       appsList=()
       for ((i=0; i<${#appNames[@]}; i++)); do
-        appsList+=("${appNames[i]} | ${Descriptions[i]} | ${versionAddeds[i]}")
+        [ "$repo" == "iod" ] && appsList+=("${appNames[i]} | ${Descriptions[i]} | ${versionAddeds[i]}") || appsList+=("${appNames[i]} | ${versionAddeds[i]}")
       done
       pagerrowJson=$(pup 'div.pagerrow json{}' <<< "$izzysoftHTML" | jq -r '.[].children.[].children.[]')
       firstUrl=$(jq 'select(.children?[0].alt? == "|«") | .href' <<< "$pagerrowJson")  # firstPageUrl
@@ -303,30 +348,36 @@ sf() {
   fi
 }
 
+# Dynamic Download-Token Generation JavaScript: https://apkcombo.com/wp-content/themes/apkcombo/assets/js/site-shell.js?ver=1795296263
+APKComboDlTokenGen() {
+  reqToken=$(openssl rand -hex 16)
+  dlUrl=$(curl -sX POST -o /dev/null -w '%{redirect_url}' "$versionUrl" -A "$USER_AGENT" -d "soqplay_download_file=$fileHash" -d "soqplay_download_request=$reqToken")
+  fileName=$(curl -sI "$dlUrl" | awk -F'filename=' 'tolower($0) ~ /content-disposition/ {gsub(/["\r]/,"",$2); print $2; exit}')
+}
+
 APKComboVariants() {
-  variantsJson=$(curl -sL --doh-url "$cloudflareDOH" "$versionUrl" | pup '#variants-tab json{}') #> variants.json
-  mapfile -t versionNames < <(jq -r '.[] | .. | select(.class? == "vername") | .text' <<< "$variantsJson")
-  mapfile -t versionNamesN < <(jq -r '.[] | .. | select(.class? == "vername") | .text | match("[0-9.]+")?.string' <<< "$variantsJson")
-  mapfile -t versionCodes < <(jq -r '.[] | .. | select(.class? == "vercode") | .text | gsub("[()]"; "")' <<< "$variantsJson")
-  archs=($(jq -r '.[] | .children[]? | select(.class == "tree") | ((.. | objects | select(.tag? == "code") | .text) as $arch | .. | objects | select(.class == "file-list") | .children[] | $arch)' <<< "$variantsJson"))
-  mapfile -t minsdks < <(jq -r '.. | select(.text? | strings | test("Android")) | .text' <<< "$variantsJson")
-  mapfile -t dpis < <(jq -r '.. | select(.text? | strings | test("dpi")) | .text' <<< "$variantsJson")
-  vtypes=($(jq -r '.. | select(.class? == "vtype") | .children[0].text' <<< "$variantsJson"))
-  mapfile -t ltrs < <(jq -r '.. | select(.class? == "spec ltr") | .text' <<< "$variantsJson")
-  dlUrls=($(jq --arg domain "$baseUrl" -r '.. | select(.tag? == "a" and .class? == "variant") | $domain + .href' <<< "$variantsJson"))
+  variantsJson=$(curl -sL -A "$USER_AGENT" --doh-url "$cloudflareDOH" "$versionUrl" | pup 'section.ak-dlpanel json{}' | jq -c '[.[0] | {arch: (.children[] | select(.class? // "" | test("ak-dlpanel__arch")) | .text), name: ([.. | select(.id? == "ak-dlrow-name") | .text] | .[0] | sub("\\s*\\d+(\\.\\d+)+"; "")), version: ([.. | select(.id? == "ak-dlrow-name") | .. | select(.tag? == "bdi") | .text] | .[0]), type: ([.. | select(.class? // "" | test("ak-badge")) | .text] | first), size: ([.. | select(.class? // "" | test("ak-dlrow__m")) | .. | select(.tag? == "bdi") | .text] | .[0]), android: ([.. | select(.class? // "" | test("ak-dlrow__m")) | .. | select(.tag? == "bdi") | .text] | .[1]), free: ([.. | select(.tag? == "span" and (.text // "" | test("^Free$")))] | length > 0), hash: (.. | select(.tag? == "input" and .name? == "soqplay_download_file") | .value)}]') #> variants.json
+  mapfile -t archs < <(jq -r '.[].arch' <<< "$variantsJson")
+  mapfile -t appNames < <(jq -r '.[].name' <<< "$variantsJson")
+  mapfile -t versionNames < <(jq -r '.[].version' <<< "$variantsJson")
+  vtypes=($(jq -r '.[].type' <<< "$variantsJson"))
+  mapfile -t sizes < <(jq -r '.[].size' <<< "$variantsJson")
+  mapfile -t minAndroids < <(jq -r '.[].android' <<< "$variantsJson")
+  fileHashs=($(jq -r '.[].hash' <<< "$variantsJson"))
+
   declare -a variantsList
   for ((i=0; i<${#versionNames[@]}; i++)); do
-    variantsList+=("${versionNamesN[i]} (${versionCodes[i]}) | ${minsdks[i]} | ${archs[i]} | ${dpis[i]} | ${vtypes[i]} | ${ltrs[i]}")
+    variantsList+=("${versionNames[i]} | ${minAndroids[i]} | ${archs[i]} | ${vtypes[i]} | ${sizes[i]}")
   done
   buttons=("<Select>" "<Back>")
-  if menu variantsList buttons; then
-    version="${versionNamesN[selected]}"
+  if menu variantsList buttons fileHashs; then
+    version="${versionNames[selected]}"
     arch="${archs[selected]}"
     vtype="${vtypes[selected]}"
-    dlUrl="${dlUrls[selected]}"
+    fileHash="${fileHashs[selected]}"
+    APKComboDlTokenGen
     echo -e "dlUrl: ${Blue}$dlUrl${Reset}"
     [ "$vtype" == "APK" ] && file_ext="apk" || file_ext="apks"
-    fileName="${appName}_v$version-$arch.$file_ext"
     filePath="$Download/$fileName"
     apkPath="$filePath"
     return
@@ -337,19 +388,20 @@ APKComboVariants() {
 
 APKComboVersions() {
   oldVersionsUrl="${appUrl}old-versions/"
-  versionsJson=$(curl -sL --doh-url "$cloudflareDOH" "$oldVersionsUrl" | pup 'ul.list-versions li json{}') #> versions.json
-  mapfile -t versions < <(jq -r '.[].children[0].children[1].children[0].children[0].text' <<< "$versionsJson")
-  mapfile -t versionsN < <(jq -r '.[].children[0].children[1].children[0].children[0].text | match("[0-9.]+")?.string' <<< "$versionsJson")
-  fileTypes=($(jq -r '.[].children[0].children[1].children[0].children[1].children[0].text' <<< "$versionsJson"))
-  mapfile -t dates < <(jq -r '.[].children[0].children[1].children[1].text | split(" · ")[0]' <<< "$versionsJson")
-  mapfile -t minAndroids < <(jq -r '.[].children[0].children[1].children[1].text | split(" · ")[1]' <<< "$versionsJson")
-  versionsUrl=($(jq --arg domain "$baseUrl" -r '$domain + .[].children[0].href' <<< "$versionsJson"))
+  versionsJson=$(curl -sL -A "$USER_AGENT" --doh-url "$cloudflareDOH" "$oldVersionsUrl" | pup 'section.ak-ver-group json{}' | jq '[.[0].children[1:] | .[] | {version: .children[0].children[0].children[0].text, type: .children[0].children[1].text, latest: (.class | contains("is-latest")), date: .children[2].text | split(" . ")[0], size: .children[3].children[0].text, android: .children[4].children[0].text | sub("Android "; ""), url: .children[5].href}]') #> versions.json
+  mapfile -t versions < <(jq -r '.[].version' <<< "$versionsJson")
+  mapfile -t versionsN < <(jq -r '.[].version' <<< "$versionsJson" | cut -d'v' -f2)
+  fileTypes=($(jq -r '.[].type' <<< "$versionsJson"))
+  mapfile -t dates < <(jq -r '.[].date' <<< "$versionsJson")
+  mapfile -t sizes < <(jq -r '.[].size' <<< "$versionsJson")
+  mapfile -t minAndroids < <(jq -r '.[].android' <<< "$versionsJson")
+  versionsUrl=($(jq -r '.[].url' <<< "$versionsJson"))
   declare -a versionsList
   for ((i=0; i<${#versions[@]}; i++)); do
-    versionsList+=("${versionsN[i]} | ${minAndroids[i]} | ${fileTypes[i]} | ${dates[i]}")
+    versionsList+=("${versionsN[i]} | ${minAndroids[i]} | ${fileTypes[i]} | ${dates[i]} | ${sizes[i]}")
   done
   buttons=("<Select>" "<Back>")
-  if menu versionsList buttons; then
+  if menu versionsList buttons versionsUrl; then
     versionUrl="${versionsUrl[selected]}"
     echo -e "versionUrl: ${Blue}$versionUrl${Reset}"
     APKComboVariants
@@ -364,24 +416,19 @@ APKComboSearch() {
   while true; do read -r -p ">> Enter appName: " appName; [[ "$appName" =~ ^[Qq] ]] && appName=; break; [ -n "$appName" ] && break || echo -e "$notice Please enter a valid appName!"; done
   if [ -n "$appName" ]; then
     app_name=$(echo "$appName" | sed 's/ /-/g')
-    #https://suggestv2.apkcombo.org/search?q=instagram
-    searchUrl="$baseUrl/search/$app_name"
-    searchJson=$(curl -sL --doh-url "$cloudflareDOH" "$searchUrl" | pup 'a.l_item json{}') #> search.json
-    totalApps=$(jq 'length' <<< "$searchJson")
-    mapfile -t appNames < <(jq -r '.[].children[1].children[0].text' <<< "$searchJson")  # appName
-    mapfile -t developers < <(jq -r '.[].children[1].children[1].text | split("·")[0]' <<< "$searchJson")  # developer
-    mapfile -t categorys < <(jq -r '.[].children[1].children[1].text | split("·")[1]' <<< "$searchJson")  # category
-    mapfile -t dlCounts < <(jq -r '.[].children[1].children[2].children[0].text' <<< "$searchJson")  # dlCounts
-    mapfile -t ratings < <(jq -r '.[].children[1].children[2].children[1].text' <<< "$searchJson")  # ratings
-    mapfile -t dlSizes < <(jq -r '.[].children[1].children[2].children[2].text' <<< "$searchJson")  # dlSizes
-    pkgs=($(jq -r '.[].href | split("/")[2]' <<< "$searchJson"))  # pkgname
-    appUrls=($(jq --arg domain "$baseUrl" -r '$domain + .[].href' <<< "$searchJson"))  # appUrl
+    #https://apkcombo.com/wp-json/apkcombo/v1/ajax?action=apkt_autocomplete&layout=header&lang=en&q=instagram
+    searchUrl="$baseUrl/wp-json/apkcombo/v1/ajax?action=apkt_autocomplete&layout=header&lang=en&q=$app_name"
+    searchJson=$(curl -sL -A "$USER_AGENT" --doh-url "$cloudflareDOH" "$searchUrl")
+    totalApps=$(jq '.results | length' <<< "$searchJson")
+    mapfile -t appNames < <(jq -r '.results[].title' <<< "$searchJson")  # appName
+    appUrls=($(jq -r '.results[].url' <<< "$searchJson"))  # appUrl
+    mapfile -t metas < <(jq -r '.results[].meta' <<< "$searchJson")  # appMetadata
     declare -a appsList
     for ((i=0; i<${totalApps}; i++)); do
-      appsList+=("${appNames[i]} | ${developers[i]} | ${dlCounts[i]} | ${ratings[i]} | ${dlSizes[i]}")
+      appsList+=("${appNames[i]} | $(html2text -utf8 <<< "${metas[i]}")")
     done
     buttons=("<Select>" "<Back>")
-    if menu appsList buttons; then
+    if menu appsList buttons appUrls; then
       appName="${appNames[selected]}"
       appUrl="${appUrls[selected]}"
       echo -e "appUrl: ${Blue}$appUrl${Reset}"
@@ -579,7 +626,7 @@ apkdoneSearch() {
     searchJson=$(curl -sL "$searchURL")
     if [ $(jq '.data.apps | length' <<< "$searchJson") -ne 0 ]; then
       mapfile -t titles < <(jq -r '.data.apps[].title' <<< "$searchJson")
-      hrefs=($(jq -r '.data.apps[] | "https://apkdone.com\(.href)"' <<< "$searchJson"))
+      hrefs=($(jq -r '.data.apps[].href' <<< "$searchJson"))
       mapfile -t developers < <(jq -r '.data.apps[].developer' <<< "$searchJson")
       ratings=($(jq -r '.data.apps[].rating' <<< "$searchJson"))
       isMods=($(jq -r '.data.apps[].mod' <<< "$searchJson"))
@@ -879,12 +926,12 @@ LITEAPKSdl() {
 
 oSources() {
   selected_o_option=0
-  other_options=(Codeberg IzzyOnDroid AppGallery SourceForge APKCombo Aptoide LITEAPKS APKDONE)
+  other_options=(Codeberg IzzyOnDroid AppGallery SourceForge APKCombo Aptoide LITEAPKS)
   while true; do
     menu other_options bButtons "" "" $selected_o_option && selected_o_option="$selected" || break
     case "${other_options[selected_o_option]}" in
       Codeberg)
-        codebergSearch
+        codebergWebSearch
         [ $? -ne 0 ] && continue
       
         curl -fsL "$codebergReposUrl/${full_name}/releases/latest" >/dev/null 2>&1

@@ -29,7 +29,7 @@ RVdl() {
     if [ "$organization" == "ReVanced" ]; then
       # Get list of patches from current patches release using ReVanced API
       [ $PreReleasePatches == false ] && branch="stable" || branch="dev"
-      patchesJson=$(curl -sL "https://raw.githubusercontent.com/Jman-Github/ReVanced-Patch-Bundles/refs/heads/bundles/patch-bundles/revanced-patch-bundles/revanced-${branch}-patches-list.json" | jq -r '.patches')
+      patchesJson=$(curl -sL "https://raw.githubusercontent.com/arghya339/ReVanced-Patch-Bundles/refs/heads/bundles/patch-bundles/revanced-patch-bundles/revanced-${branch}-patches-list.json" | jq -r '.patches')
     elif [ "$organization" == "Morphe" ] || [ "$organization" == "RVX" ]; then
       [ $PreReleasePatches == false ] && branch="main" || branch="dev"
       [ "$organization" == "Morphe" ] && patchesJson=$(curl -sL "https://raw.githubusercontent.com/MorpheApp/morphe-patches/refs/heads/${branch}/patches-list.json" | jq -r '.patches') || patchesJson=$(curl -sL "https://raw.githubusercontent.com/anddea/revanced-patches/refs/heads/${branch}/patches-list.json" | jq -r '.patches')

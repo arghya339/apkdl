@@ -163,6 +163,7 @@ dependencies() {
   pkgInstall "curl"  # curl update
   pkgInstall "libcurl"  # curl lib update
   pkgInstall "openssl"  # openssl install/update
+  pkgInstall "openssl-tool"  # openssl-tool install/update
   pkgInstall "aria2"  # aria2 install/update
   pkgInstall "jq"  # jq install/update
   pkgInstall "pup"  # pup install/update

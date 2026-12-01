@@ -75,7 +75,7 @@ FDroidVersionsList() {
     permissionLabel=$(jq -r --arg vCode "$suggestedVersionCode" '.[] | select((.children[]? | select(.class? == "package-version-header") | .children[]?.name? // empty) == $vCode) | .. | objects | select(.class? == "permission-label") | .text' <<< "$responseJson")
     permissionLabelWithDescription=$(jq -r --arg vCode "$suggestedVersionCode" '.[] | select((.children[]? | select(.class? == "package-version-header") | .children[]?.name? // empty) == $vCode) | .children[]?.children[]?.children[]? | select(.class? == "package-version-permissions-list") | .children[] | {label: (.children[]? | select(.class? == "permission-label") | .text), desc: (.children[]? | select(.class? == "permission-description") | .text)} | "\(.label): \(.desc)"' <<< "$responseJson")
     mapfile -t APKdlUrls < <(jq -r '.[] | .children[]? | select(.class? == "package-version-download") | .children[]?.children[]?.href?' <<< "$responseJson" | grep "\.apk$")
-    mapfile -t APKdlSizes < <(jq -r '.[] | .children[]? | select(.class? == "package-version-download") | .text' <<< "$responseJson" | grep -o '[0-9.]\+ MiB')
+    mapfile -t APKdlSizes < <(jq -r '.[] | .children[]? | select(.class? == "package-version-download") | .text' <<< "$responseJson" | tr -d '|')
     declare -a versionsList
     isSuggested=0
     for ((i=0; i<$versionsCount; i++)); do
@@ -92,13 +92,13 @@ FDroidVersionsList() {
         versionCode="${versionCodes[selected]}"
         pkgNativeCode="${pkgNativeCodes[selected]}"
         APKdlSize="${APKdlSizes[selected]}"
-        APKdlSizeN=$(awk '{print $1}' <<< "$APKdlSize")
+        APKdlSizeN=$(awk -F'[. ]' '{print $1}' <<< "$APKdlSize")
         #dlUrl="https://f-droid.org/repo/${pkg}_${versionCode}.apk"
         dlUrl="${APKdlUrls[selected]}"
         fileName="${appName}_v$versionName-$versionCode.apk"
         filePath="$Download/$fileName"
         echo -e "dlUrl: ${Blue}$dlUrl${Reset}"
-        [ $APKdlSizeN -le 25 ] && dlFDroid || dlFDroid "aria2c"
+        (grep -q "MiB" <<< "$APKdlSize" && [ $APKdlSizeN -le 25 ]) && dlFDroid || dlFDroid "aria2c"
         return
       else
         return 1
