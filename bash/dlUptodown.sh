@@ -2,10 +2,6 @@
 
 # Copyright (C) 2025, Arghyadeep Mondal <github.com/arghya339>
 
-decodeHTML() {
-  echo "$1" | sed -e 's/&amp;/\&/g' -e 's/&lt;/</g' -e 's/&gt;/>/g' -e "s/&#39;/'/g" -e 's/&quot;/"/g' -e 's/&nbsp;/ /g'
-}
-
 UptodownSearch() {
   while true; do read -r -p ">> Enter appName: " appName; [[ "$appName" =~ ^[Qq] ]] && appName=; break; [ -n "$appName" ] && break || echo -e "$notice Please enter a valid appName!"; done
   if [ -n "$appName" ]; then
@@ -19,8 +15,8 @@ UptodownSearch() {
       url=$(echo "$line" | jq -r '.url')
       description=$(echo "$line" | jq -r '.description')
     
-      name=$(decodeHTML "$name")
-      description=$(decodeHTML "$description")
+      name=$(html2text <<< "$name")
+      description=$(html2text <<< "$description")
     
       if [[ -n "$name" && "$name" != "null" ]]; then
         names[$index]="$name"

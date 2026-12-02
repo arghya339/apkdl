@@ -134,10 +134,6 @@ AllVersions() {
   fi
 }
 
-decodeHTML() {
-  echo "$1" | sed -e 's/&amp;/\&/g' -e 's/&lt;/</g' -e 's/&gt;/>/g' -e "s/&#39;/'/g" -e 's/&quot;/"/g' -e 's/&nbsp;/ /g' -e 's/&#[0-9]*;/ /g'
-}
-
 APKPureVariant() {
   aria2c -q -o apkpure_page.html -d "$HOME" "${ALL_HEADER[@]}" --connect-timeout=30 --save-cookies=cookies.txt --load-cookies=cookies.txt --check-certificate=false --referer="$AllVersions" --async-dns=true --async-dns-server="$cloudflareIP" "$versionLink" && versionHTML=$(cat "$HOME/apkpure_page.html") && rm -f ~/apkpure_page.html
   downloads=$(pup 'ul.dev-partnership-head-info li div.head text{}' <<< "$versionHTML" | sed -n '2p')
@@ -185,7 +181,7 @@ APKPureVariant() {
     TYPE="${TYPE[$selected]}"
     updateOn="${updateOn[$selected]}"
     fileSize="${fileSize[$selected]}"
-    dlLink=$(decodeHTML "${dlLink[$selected]}")
+    dlLink=$(html2text <<< "${dlLink[$selected]}")
     arch="${architecture[$selected]}"
     requiresAndroid="${requiresAndroid[$selected]}"
     signatures="${signatures[$selected]}"

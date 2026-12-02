@@ -109,9 +109,9 @@ shellCmd() {
   fi
 }
 
-scripts+=(auth genProtoBin genTocPb play AppGallery dlGitHub dlGitLab dlFDroid APKMdl dlAPKPure dlUptodown RVdl otherSources myApps)
+scripts+=(auth genProtoBin genTocPb play AppGallery dlGitHub dlGitLab dlFDroid APKMdl dlAPKPure U2Droid RVdl otherSources myApps)
 
-run() { source $apkdl/menu.sh; source $apkdl/confirmPrompt.sh; for ((c=0; c<${#scripts[@]}; c++)); do source $apkdl/${scripts[c]}.sh; done; }
+run() { source $apkdl/menu.sh; source $apkdl/confirmPrompt.sh; for ((c=0; c<${#scripts[@]}; c++)); do source $apkdl/${scripts[c]}.sh 2>/dev/null; done; }
 
 [ -f "$apkdl/.version" ] && localVersion=$(cat "$apkdl/.version") || localVersion=
 checkInternet &>/dev/null && remoteVersion=$(curl -sL "https://raw.githubusercontent.com/arghya339/apkdl/refs/heads/main/bash/.version") || remoteVersion="$localVersion"
@@ -130,7 +130,7 @@ updates() {
   [ ! -x $HOME/.apkdl.sh ] && chmod +x $HOME/.apkdl.sh
   for ((c=0; c<${#scripts[@]}; c++)); do
     curl -sL -o "$apkdl/${scripts[c]}.sh" "https://raw.githubusercontent.com/arghya339/apkdl/refs/heads/main/bash/${scripts[c]}.sh"
-    source $apkdl/${scripts[c]}.sh
+    source $apkdl/${scripts[c]}.sh 2>/dev/null
   done
 }
 
@@ -765,30 +765,31 @@ while true; do
       fi
       ;;
     Uptodown)
-      UptodownSearch
-      [ $? -ne 0 ] && continue
+      buttons=("<appName>" "<pkgName>")
+      if confirmPrompt "Please select a method to find an app" "buttons"; then
+        u2dSearch || continue
+      else
+        u2dFetchAppIdByPkg || continue
+      fi
 
-      UptodownVersionLink
-      [ $? -ne 0 ] && continue
-
-      UptodownDownloadLink
-      if [ $? -eq 0 ]; then
-        UptodownAppInfo
-        appName=$(echo "${appName%%[:—(]*}" | xargs)
-        fileName="${appName}_v${version}-${arch}${file_ext}"
-        apkPath="$Download/$fileName"
-        [ ! -f "$Download/${appName}_v${version}-${arch}.apk" ] && downloadAPK
-        [ -f "$Download/${appName}_v${version}-${arch}.apks" ] && apks2apk
-        [ -f "$Download/${appName}_v${version}-${arch}.apk" ] && apkPath="$Download/${appName}_v${version}-${arch}.apk"
-        if [ -f "$apkPath" ]; then
-          buttons=("<Yes>" "<No>"); confirmPrompt "Do you want to install $fileName" "buttons" && opt=Yes || opt=No
-          if [ "$opt" == "Yes" ]; then
-            if [ $isAndroid == true ]; then
-              sign "$apkPath" && apkInstall "$apkPath"
-            else
-              ext="${fileName##*.}"
-              ([[ "$ext" =~ ^apk.*$ ]] && [ -n "$serial" ]) && { sign "$apkPath" && adbInstall "$apkPath"; }
-            fi
+      buttons=("<latestVersion>" "<olderVersions>")
+      if confirmPrompt "Please Select release type" "buttons"; then
+        u2dFetchAppInfoById "$appId" && u2dFetchDlUrl "$appId" "$fileId"
+        [ $? -ne 0 ] && continue
+      else
+        u2dFetchVersionsByAppId "$appId" && u2dFetchDlUrl "$appId" "$fileId"
+        [ $? -ne 0 ] && continue
+      fi
+      dlLink="$apkUrl"; SHA256="$sha256"; fileName="$filename"; apkPath="$Download/$fileName"
+      downloadAPK
+      #[ "$fileType" == "apk" ] || apks2apk
+      if [ -f "$apkPath" ]; then
+        if confirmPrompt "Do you want to install $fileName" "ynButtons"; then
+          if [ $isAndroid == true ]; then
+            sign "$apkPath" && apkInstall "$apkPath"
+          else
+            ext="${fileName##*.}"
+            ([[ "$ext" =~ ^apk.*$ ]] && [ -n "$serial" ]) && { sign "$apkPath" && adbInstall "$apkPath"; }
           fi
         fi
         echo; read -p "Press Enter to continue..."
