@@ -180,7 +180,7 @@ getLatestUploads() {
     baseUploadsUrl=$(basename "$latestUploadsUrl")
     latestUploadsHTML=$(curl -sL --doh-url "$cloudflareDOH" -A "$USER_AGENT" "$latestUploadsUrl")
     if ! grep -q "_cf_chl_" <<< "$latestUploadsHTML"; then
-      lastPage=$(pup 'a.last[aria-label="Last Page"] attr{href}' <<< "$latestUploadsHTML" | grep -oE '[0-9]+' | head -1)
+      lastPage=$(pup 'a.last[aria-label="Last page"] attr{href}' <<< "$latestUploadsHTML" | grep -oE '[0-9]+' | head -1)
       while true; do
         [ $page -eq 1 ] && echo -e "$info Latest $appName Uploads" || echo -e "$info Latest $appName Uploads - Page $page"
         latestUploadsUrl="https://www.apkmirror.com/uploads/page/$page/$baseUploadsUrl"
@@ -257,7 +257,7 @@ getVersionLink() {
       grep -q "_cf_chl_" <<< "$latestUploadsHTML" && cf_chl_error && break
       pup 'span.infoSlide-name:contains("Version:") + span.infoSlide-value text{}' <<< $latestUploadsHTML  # print Version list (30items/page) from latest uploads page html
       # extract both title (appName version) & link (versionLink)
-      latestUploadsJSON=$(pup 'a.fontBlack json{}' <<< "$latestUploadsHTML" | jq -c '[.[] | select(.text != null) | {title: .text, link: ("https://www.apkmirror.com" + .href)}]')
+      latestUploadsJSON=$(pup 'div.listWidget:first-of-type a.fontBlack json{}' <<< "$latestUploadsHTML" | jq '[.[] | {title: .text, link: ("https://www.apkmirror.com" + .href)}]')
       # try to match target version with a title in json_output and extract its link if found
       versionLink=$(jq -r --arg version "$version" '.[] | select(.title | test($version)) | .link' <<< "$latestUploadsJSON" | head -n1)
       if [ -n "$versionLink" ]; then
