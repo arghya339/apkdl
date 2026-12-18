@@ -68,7 +68,7 @@ u2dSearch() {
     hasSearchFailed=false
     searchJson=$(curl -sL "https://api.uptodown.app/v1/app/search?query=${app_name}&page%5Blimit%5D=${result_per_page}&page%5Boffset%5D=${result_start_idx}&id_plataforma=13&lang=en" -H "Client-Version: $clientVersion" -H "User-Agent: ${userAgent}" -H "Authorization: Bearer ${u2dAuthToken}")
     jq -e 'has("items")' <<< "$searchJson" &>/dev/null || hasSearchFailed=true
-    
+
     if [ "$hasSearchFailed" = true ]; then
       [ "$result_start_idx" -eq 0 ] && { echo -e "$notice Uptodown search failed for $appName!!"; return 1; } || { echo -e "$notice No more results, you reached the end!!"; result_start_idx=$((result_start_idx - result_per_page)); continue; }
     fi
@@ -85,13 +85,13 @@ u2dSearch() {
     [ $result_start_idx -ne 0 ] && names+=(Prev)
     names+=(Next)
     menu names bButtons descriptions || return 1
-    if [ "${names[selected]}" == "Prev" ]; then
+    if [ "${names[selected_option_idx]}" == "Prev" ]; then
       result_start_idx=$(((result_start_idx - result_per_page))); continue
-    elif [ "${names[selected]}" == "Next" ]; then
+    elif [ "${names[selected_option_idx]}" == "Next" ]; then
       result_start_idx=$(((result_start_idx + result_per_page))); continue
     else
-      echo "selected: ${names[selected]}"
-      appId="${ids[selected]}"; packagename="${packagenames[selected]}"
+      echo "selected: ${names[selected_option_idx]}"
+      appId="${ids[selected_option_idx]}"; packagename="${packagenames[selected_option_idx]}"
       return
     fi
   done
@@ -225,15 +225,15 @@ u2dFetchVersionsByAppId() {
     [ $result_start_idx -ne 0 ] && versionsList+=(Prev)
     versionsList+=(Next)
     menu versionsList bButtons fileIds || return 1
-    if [ "${versionsList[selected]}" == "Prev" ]; then
+    if [ "${versionsList[selected_option_idx]}" == "Prev" ]; then
       result_start_idx=$(((result_start_idx - result_per_page))); continue
-    elif [ "${versionsList[selected]}" == "Next" ]; then
+    elif [ "${versionsList[selected_option_idx]}" == "Next" ]; then
       result_start_idx=$(((result_start_idx + result_per_page))); continue
     else
-      echo "selected: ${versions[selected]} (${versionCodes[selected]})"
-      fileId="${fileIds[selected]}"
-      sha256="${sha256s[selected]}"
-      fileType="${fileTypes[selected]}"
+      echo "selected: ${versions[selected_option_idx]} (${versionCodes[selected_option_idx]})"
+      fileId="${fileIds[selected_option_idx]}"
+      sha256="${sha256s[selected_option_idx]}"
+      fileType="${fileTypes[selected_option_idx]}"
       return
     fi
   done
@@ -277,7 +277,7 @@ u2dSyncInstalledApps() {
   local -n appsMinSdk=$8
 
   [ ${#appsPkg[@]} -eq 0 ] && return 1
-  
+
   [ -z $u2dAuthToken ] && { u2dAuth || return 1; }
 
   appsJson="[{\"name\":\"${appsName[0]}\",\"packagename\":\"${appsPkg[0]}\",\"versionCode\":${appsVCode[0]},\"versionName\":\"${appsVName[0]}\",\"isSystemApp\":${isSystemApps[0]},\"sha256Base\":\"${apksSha256Sum[0]}\",\"md5Signature\":\"${appsMd5Sign[0]}\",\"minSDKVersion\":${appsMinSdk[0]}}"

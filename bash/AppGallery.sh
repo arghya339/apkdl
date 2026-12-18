@@ -58,7 +58,7 @@ clientCmd=(
   --data-urlencode "net=1"
   --data-urlencode "oobe=0"
   --data-urlencode "packageName=com.huawei.appmarket"
-  --data-urlencode "phoneType=$model"                  
+  --data-urlencode "phoneType=$model"
   --data-urlencode "serviceType=0"
   --data-urlencode "subBrand=0"
   --data-urlencode "ts=$(date +%s000)"
@@ -96,7 +96,7 @@ clientSearch() {
   titles=()
   for ((i=0; i<${#names[@]}; i++)); do titles+=("${names[i]} | ${downCountDescs[i]} | ${sizeDescs[i]}"); done
   menu titles bButtons memos || return 1
-  dlUrl="${downurls[selected]}"
+  dlUrl="${downurls[selected_option_idx]}"
   fileName=$(basename "$dlUrl" 2>/dev/null)
   filePath="$Download/$fileName"
   #sha256="${sha256s[selected]}"
@@ -234,7 +234,7 @@ clientCheckUpdates() {
   [ ${#apps[@]} -eq 0 ] && return
   selected_app=0
   while true; do
-    menu apps bButtons "" "" $selected_app && selected_app=$selected || break
+    menu apps bButtons "" "" $selected_app && selected_app=$selected_option_idx || break
     dlUrl="${downurls[selected_app]}"; fileName=$(basename "$dlUrl" 2>/dev/null); filePath="$Download/$fileName"
     dlOther
     if { [ $isAndroid == false ] && [ -n "$serial" ]; } || [ $isAndroid == true ]; then

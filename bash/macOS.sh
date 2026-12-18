@@ -221,7 +221,7 @@ getSerial() {
       model=$(adb -s $serial shell getprop ro.product.model)
       devices+=("$model ($serial)")
     done
-    menu devices bButtons && serial="${serials[$selected]}"
+    menu devices bButtons && serial="${serials[selected_option_idx]}"
   fi
   [ $deviceCount -gt 0 ] && echo -e "$info serial: $serial"
 }; getSerial

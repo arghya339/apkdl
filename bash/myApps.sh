@@ -15,7 +15,7 @@ packagesList() {
 packagesInfo() {
   local -n packages_name=$1
   reqAppName=${2:-false}
-  
+
 if [ $reqAppName == true ]; then
   if [ $isAndroid == true ]; then
     if [ $su == true ]; then
@@ -31,7 +31,7 @@ if [ $reqAppName == true ]; then
   fi
   AAPT2="/data/local/tmp/aapt2"
 fi
-  
+
   echo -e "$running Get Installed packages info.."
   for ((i=0; i<${#packages_name[@]}; i++)); do
     echo -e "$running Processing $((i+1))/${#packages_name[@]}: ${packages_name[$i]}"
@@ -55,14 +55,14 @@ getUpdates() {
   packagesList
   packagesInfo "packages"
   echo -e "$running Get Installed packages updates.."
-  
+
   pkgs=$(sed 's/ /", "/g; s/^/"/; s/$/"/' <<< "${packages[@]}")
   RESPONSE_JSON=$(curl -sL --doh-url "$cloudflareDOH" $APKM_REST_API_URL -A "$USER_AGENT" -H 'Accept: application/json' -H 'Content-Type: application/json' -H "Authorization: Basic $AUTH_TOKEN" -d "{\"pnames\":[$pkgs]}")
-  
+
   exists_pnames=($(jq -r '.data[] | select(.exists == true) | .pname' <<< "$RESPONSE_JSON"))
   not_exists_pnames=($(jq -r '.data[] | select(.exists == false) | .pname' <<< "$RESPONSE_JSON"))
   echo -e "$info total-apps: ${#packages[@]}\n$good found: ${#exists_pnames[@]}\n$notice not-found: ${#not_exists_pnames[@]}"
-  
+
   declare -a pnames installedVersions lastUpdates appNames releaseLinks developerNames releaseVersions releasePublishDates releaseWhatsNews
   for i in ${!exists_pnames[@]}; do
     echo -e "$running Processing $((i+1))/${#exists_pnames[@]}: ${exists_pnames[i]}"
@@ -89,7 +89,7 @@ getUpdates() {
       echo -e "$good ${exists_pnames[i]} is up to date."
     fi
   done
-  
+
   apps=()
   for ((i=0; i<${#pnames[@]}; i++)); do
     apps+=("${appNames[i]} (${pnames[i]}) | ${installedVersions[i]} (${lastUpdates[i]}) → ${releaseVersions[i]} (${releasePublishDates[i]})")
@@ -99,9 +99,9 @@ getUpdates() {
 showUpdates() {
   buttons=("<Select>" "<Back>")
   if menu apps buttons; then
-    appName="${appNames[selected]}"
-    versionLink="${releaseLinks[selected]}"
-    echo -e "releaseLink for ${pnames[selected]}: ${Blue}$versionLink${Reset}"
+    appName="${appNames[selected_option_idx]}"
+    versionLink="${releaseLinks[selected_option_idx]}"
+    echo -e "releaseLink for ${pnames[selected_option_idx]}: ${Blue}$versionLink${Reset}"
     return
   else
     return 1
@@ -163,12 +163,12 @@ aptoideShowUpdates() {
   buttons=("<Select>" "<Back>")
   if [ ${#apps[@]} -ge 1 ]; then
     if menu apps buttons; then
-      appName="${names[selected]}"
-      versionName="${vernames[selected]}"
-      versionCode="${vercodes[selected]}"
-      md5sum="${md5sums[selected]}"
-      filesize="${filesizes[selected]}"
-      dlUrl="${paths[selected]}"
+      appName="${names[selected_option_idx]}"
+      versionName="${vernames[selected_option_idx]}"
+      versionCode="${vercodes[selected_option_idx]}"
+      md5sum="${md5sums[selected_option_idx]}"
+      filesize="${filesizes[selected_option_idx]}"
+      dlUrl="${paths[selected_option_idx]}"
       echo -e "dlUrl: ${Blue}$dlUrl${Reset}"
       fileName="${appName}_v$versionName-$versionCode.apk"
       filePath="$Download/$fileName"
@@ -278,8 +278,8 @@ EOF
 blockInternet() {
   buttons=("<Select>" "<Back>")
   if menu applications buttons; then
-    package="${packages[selected]}"
-    appLabel="${application_labels[selected]}"
+    package="${packages[selected_option_idx]}"
+    appLabel="${application_labels[selected_option_idx]}"
     echo -e "$running Blocking internet access for $package"
     cmdOut=$(shellCmd "pm list packages -U")
     uid=$(grep $package <<< "$cmdOut" | awk -F'uid:' '{print $2}') && unset cmdOut
@@ -323,9 +323,9 @@ showFirewallBlocklist() {
 unblockInternet() {
   buttons=("<Select>" "<Back>")
   if menu firewallBlocklist buttons; then
-    package="${blocked_pkgs[selected]}"
-    uid="${uids[selected]}"
-    appLabel="${labels[selected]}"
+    package="${blocked_pkgs[selected_option_idx]}"
+    uid="${uids[selected_option_idx]}"
+    appLabel="${labels[selected_option_idx]}"
     echo -e "$running Unblocking internet access for $package [$uid]"
     echo "$firewallBlocklistJson" > $apkdl/firewallBlocklist.json
     jq --arg package "$package" 'map(select(.package != $package))' $apkdl/firewallBlocklist.json > tmp.json && mv tmp.json $apkdl/firewallBlocklist.json
@@ -372,8 +372,8 @@ unblockInternet() {
 hideApps() {
   buttons=("<Select>" "<Back>")
   if menu applications buttons; then
-    package="${packages[selected]}"
-    appLabel="${application_labels[selected]}"
+    package="${packages[selected_option_idx]}"
+    appLabel="${application_labels[selected_option_idx]}"
     shellCmd "pm hide $package" && echo -e "$good Successfully hidden $appLabel." || echo -e "$notice Failed to hidden $appLabel!"
   fi
 }
@@ -392,7 +392,7 @@ showHiddenApps() {
 unhideApps() {
   buttons=("<Select>" "<Back>")
   if menu hiddenApps buttons; then
-    package="${hidden_pkgs[selected]}"
+    package="${hidden_pkgs[selected_option_idx]}"
     echo -e "$running Unhidden $package"
     shellCmd "pm unhide $package"
   fi
@@ -413,7 +413,7 @@ showEnabledApps() {
 disableApps() {
   buttons=("<Select>" "<Back>")
   if menu enabledApps buttons; then
-    package="${launchable_pkgs[selected]}"
+    package="${launchable_pkgs[selected_option_idx]}"
     echo -e "$running Disabling $package"
     shellCmd "pm disable-user --user 0 $package" && echo -e "$good Successfully disabled $package." || echo -e "$notice Failed to disabled $package!"
   fi
@@ -432,7 +432,7 @@ showDisabledApps() {
 enableApps() {
   buttons=("<Select>" "<Back>")
   if menu disabledApps buttons; then
-    package="${disabled_pkgs[selected]}"
+    package="${disabled_pkgs[selected_option_idx]}"
     shellCmd "pm enable $package"
   fi
 }
@@ -440,8 +440,8 @@ enableApps() {
 packagesUninstall() {
   buttons=("<Select>" "<Back>")
   if menu applications buttons; then
-    package="${packages[selected]}"
-    appLabel="${application_labels[selected]}"
+    package="${packages[selected_option_idx]}"
+    appLabel="${application_labels[selected_option_idx]}"
     echo -e "$running Uninstalling $package"
     cmdOut=$(shellCmd "pm uninstall --user 0 $package")
     if echo "$cmdOut" | grep -q 'Success' >/dev/null 2>&1; then
@@ -469,7 +469,7 @@ showUninstalledSystemApps() {
 recoverSystemApps() {
   buttons=("<Select>" "<Back>")
   if menu uninstalledSystemApps buttons; then
-    package="${uninstalled_pkgs[selected]}"
+    package="${uninstalled_pkgs[selected_option_idx]}"
     shellCmd "cmd package install-existing $package"
   fi
 }

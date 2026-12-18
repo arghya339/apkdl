@@ -9,7 +9,7 @@ FDroidSearch() {
     searchUrl="https://search.f-droid.org/api/search_apps?q=${app_name}"
     responseJson=$(curl -sL "$searchUrl")
     appsCount=$(jq '.apps | length' <<< "$responseJson")
-    
+
     mapfile -t names < <(jq -r '.apps[].name' <<< "$responseJson")
     mapfile -t summarys < <(jq -r '.apps[].summary' <<< "$responseJson")
     mapfile -t urls < <(jq -r '.apps[].url' <<< "$responseJson")
@@ -22,8 +22,8 @@ FDroidSearch() {
     if [ ${#names[@]} -ge 1 ]; then
       buttons=("<Select>" "<Back>")
       if menu appsList buttons; then
-        appName="${names[selected]}"
-        appUrl="${urls[selected]}"
+        appName="${names[selected_option_idx]}"
+        appUrl="${urls[selected_option_idx]}"
         pkg=$(basename "$appUrl" 2>/dev/null)
         echo -e "url: ${Blue}$appUrl${Reset}\npkg: $pkg"
         return
@@ -88,13 +88,13 @@ FDroidVersionsList() {
     done
     buttons=("<Select>" "<Back>")
       if menu versionsList buttons; then
-        versionName="${versionNames[selected]}"
-        versionCode="${versionCodes[selected]}"
-        pkgNativeCode="${pkgNativeCodes[selected]}"
-        APKdlSize="${APKdlSizes[selected]}"
+        versionName="${versionNames[selected_option_idx]}"
+        versionCode="${versionCodes[selected_option_idx]}"
+        pkgNativeCode="${pkgNativeCodes[selected_option_idx]}"
+        APKdlSize="${APKdlSizes[selected_option_idx]}"
         APKdlSizeN=$(awk -F'[. ]' '{print $1}' <<< "$APKdlSize")
         #dlUrl="https://f-droid.org/repo/${pkg}_${versionCode}.apk"
-        dlUrl="${APKdlUrls[selected]}"
+        dlUrl="${APKdlUrls[selected_option_idx]}"
         fileName="${appName}_v$versionName-$versionCode.apk"
         filePath="$Download/$fileName"
         echo -e "dlUrl: ${Blue}$dlUrl${Reset}"

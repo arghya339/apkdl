@@ -24,7 +24,7 @@ cf_chl_error() {
 
 fetchAppsInfo() {
   while true; do read -r -p ">> Enter pkgName: " pkgName; [[ "$pkgName" =~ ^[Qq] ]] && pkgName=; break; [ -n "$pkgName" ] && break || echo -e "$notice Please enter a valid pkgName!"; done
-  
+
   if [ -n "$pkgName" ]; then
     RESPONSE_JSON=$(curl -sS --doh-url "$cloudflareDOH" $APKM_REST_API_URL -A "$USER_AGENT" -H 'Accept: application/json' -H 'Content-Type: application/json' -H "Authorization: Basic $AUTH_TOKEN" -d "{\"pnames\":[\"$pkgName\"]}")
     if echo "$RESPONSE_JSON" | jq -e ".data[] | select(.pname == \"$pkgName\") | .exists == true" > /dev/null 2>&1; then
@@ -45,13 +45,13 @@ fetchAppsInfo() {
 searchApp() {
   unset appLink
   while true; do read -r -p ">> Enter appName: " inputAppName; [[ "$inputAppName" =~ ^[Qq] ]] && inputAppName=; break; [ -n "$inputAppName" ] && break || echo -e "$notice Please enter a valid appName!"; done
-  
+
   if [ -n "$inputAppName" ]; then
     echo -e "$running Searching $inputAppName on APKMirror.."
-    
+
     input_app_name=$(echo "$inputAppName" | sed 's/ /+/g')
     [[ "$inputAppName" =~ [:space:] ]] && searchTerm="$input_app_name" || searchTerm="$inputAppName"
-    
+
     page=1
     searchUrl="https://www.apkmirror.com/?post_type=app_release&searchtype=apk&bundles%5B%5D=apkm_bundles&bundles%5B%5D=apk_files&s=$searchTerm"
     searchResultHTML=$(curl -sL --doh-url "$cloudflareDOH" -A "$USER_AGENT" "$searchUrl")
@@ -68,17 +68,17 @@ searchApp() {
           echo -e "$info Results for “${inputAppName}” (Page $page)"
           local searchUrl="https://www.apkmirror.com/?post_type=app_release&searchtype=apk&page=$page&s=$searchTerm&bundles%5B%5D=apkm_bundles&bundles%5B%5D=apk_files"
         fi
-        
+
         searchResultHTML=$(curl -sL --doh-url "$cloudflareDOH" -A "$USER_AGENT" "$searchUrl")
         grep -q "_cf_chl_" <<< "$searchResultHTML" && cf_chl_error && break
         searchResultJSON=$(pup 'div.appRow json{}' <<< "$searchResultHTML" | jq -r '[.[] | .. | objects | select(.tag == "a" and .class == "fontBlack") | {title: .text, href: ("https://www.apkmirror.com" + .href)} ] | .[0:10]')
-        
+
         mapfile -t availableApps < <(echo "$searchResultJSON" | jq -r '[.[] | .title | sub(" [0-9]+(\\.[0-9]+)*.*$"; "")] | unique[]')
         [ $page -ge 3 ] && availableApps+=(First)
         [ $page -ge 2 ] && availableApps+=(Prev)
         [ $page -ne $lastPage ] && { availableApps+=(Next); availableApps+=(Last); }
-        buttons=("<Select>" "<Back>"); if menu availableApps buttons; then selected=${availableApps[$selected]}; else break; fi
-        
+        buttons=("<Select>" "<Back>"); if menu availableApps buttons; then selected=${availableApps[selected_option_idx]}; else break; fi
+
         if [ "${selected}" == "First" ]; then
           echo
           page=1
@@ -128,8 +128,8 @@ breadcrumbsMenu() {
       links=($(jq -r '.[].link' <<< "$breadcrumbsMenuJSON"))
       buttons=("<Select>" "<Back>")
       if menu names buttons; then
-        breadcrumbsMenuAppName="${names[selected]}"
-        breadcrumbsMenuAppLink="${links[selected]}"
+        breadcrumbsMenuAppName="${names[selected_option_idx]}"
+        breadcrumbsMenuAppLink="${links[selected_option_idx]}"
         echo "selected: $breadcrumbsMenuAppName"
       else
         breadcrumbsMenuAppName=$(jq <<< "$breadcrumbsMenuJSON" | jq -r '.[] | select(.name | test("[()]") | not).name')
@@ -138,8 +138,8 @@ breadcrumbsMenu() {
       [ -z "$breadcrumbsMenuAppLink" ] && { breadcrumbsMenuAppLink=$(jq -r ".[0].link" <<< "$breadcrumbsMenuJSON"); breadcrumbsMenuAppName=$(jq -r ".[0].name" <<< "$breadcrumbsMenuJSON"); }
       [ -n "$breadcrumbsMenuAppLink" ] && { appLink="$breadcrumbsMenuAppLink"; appName="$breadcrumbsMenuAppName"; }
       echo -e "appLink: ${Blue}$appLink${Reset}"
-    else
-      echo "hasBreadcrumbsMenu: $hasBreadcrumbsMenu"
+    #else
+      #echo "hasBreadcrumbsMenu: $hasBreadcrumbsMenu"
     fi
   else
     cf_chl_error
@@ -158,9 +158,9 @@ getAllVersions() {
   mapfile -t versionUrls < <(echo "$allVersionsJson" | jq -r '.[] | .link')
   while true; do
     buttons=("<Select>" "<Back>"); menu availableVersions buttons || { break; return 1; }
-    selectedVersion="${availableVersions[$selected]}"
+    selectedVersion="${availableVersions[selected_option_idx]}"
     selectedVersion="${selectedVersion%% (Recommended)}"
-    versionLink="${versionUrls[$selected]}"
+    versionLink="${versionUrls[selected_option_idx]}"
     echo -e "$good Selected Version: ${Green}$selectedVersion${Reset}"
     echo -e "$info versionLink: ${Blue}$versionLink${Reset}"
     break; return 0
@@ -187,7 +187,7 @@ getLatestUploads() {
         latestUploadsHTML=$(curl -sL --doh-url "$cloudflareDOH" -A "$USER_AGENT" "$latestUploadsUrl")
         grep -q "_cf_chl_" <<< "$latestUploadsHTML" && cf_chl_error && break
         latestUploadsJSON=$(pup 'a.fontBlack json{}' <<< "$latestUploadsHTML" | jq '.[0:30] | map({title: .text, link: ("https://www.apkmirror.com" + .href)})')
-        
+
         mapfile -t availableVersions < <(jq -r '.[] | .title' <<< "$latestUploadsJSON" | grep -o '[0-9].*')
         if [ -n "$version" ]; then
           for i in "${!availableVersions[@]}"; do
@@ -199,30 +199,30 @@ getLatestUploads() {
         [ $page -ge 2 ] && availableVersions+=(Prev)
         [ $page -ne $lastPage ] && { availableVersions+=(Next); availableVersions+=(Last); }
         mapfile -t versionUrls < <(echo "$latestUploadsJSON" | jq -r '.[] | .link')
-        
+
         buttons=("<Select>" "<Back>"); menu availableVersions buttons || break
-        
-        if [ "${availableVersions[$selected]}" == "First" ]; then
+
+        if [ "${availableVersions[selected_option_idx]}" == "First" ]; then
           echo
           page=1
           #latestUploadsUrl="https://www.apkmirror.com/uploads/$baseUploadsUrl"
           continue
-        elif [ "${availableVersions[$selected]}" == "Prev" ]; then
+        elif [ "${availableVersions[selected_option_idx]}" == "Prev" ]; then
           echo
           ((page--))
           continue
-        elif [ "${availableVersions[$selected]}" == "Next" ]; then
+        elif [ "${availableVersions[selected_option_idx]}" == "Next" ]; then
           echo
           ((page++))
           continue
-        elif [ "${availableVersions[$selected]}" == "Last" ]; then
+        elif [ "${availableVersions[selected_option_idx]}" == "Last" ]; then
           echo
           page=$lastPage
           continue
         else
-          selectedVersion="${availableVersions[$selected]}"
+          selectedVersion="${availableVersions[selected_option_idx]}"
           selectedVersion="${selectedVersion%% (Recommended)}"
-          versionLink="${versionUrls[$selected]}"
+          versionLink="${versionUrls[selected_option_idx]}"
           echo -e "$good Selected Version: ${Green}$selectedVersion${Reset}"
           echo -e "$info versionLink: ${Blue}$versionLink${Reset}"
           break
@@ -284,7 +284,7 @@ getVariant() {
   variantHTML=$(curl -sL --doh-url "$cloudflareDOH" -A "$USER_AGENT" "$versionLink")
   if ! grep -q "_cf_chl_" <<< "$variantHTML"; then
     variantJSON=$(echo "$variantHTML" | pup 'div.table-row json{}')
-    
+
     mapfile -t variants_table_row < <(jq -r '.[] | select((.children | type) == "array" and (.children | length) == 4)
   | select(
     (.children[0].children[0].text | type) == "string" and
@@ -303,11 +303,11 @@ getVariant() {
       .children[3].text,
       ("https://www.apkmirror.com" + .children[0].children[0].href)
     ] | join("\t")' <<< "$variantJSON")
-    
+
     variantList=()
     for i in "${!variants_table_row[@]}"; do
       IFS=$'\t' read -r version vcode type arch os dpi link <<< "${variants_table_row[$i]}"
-      
+
       if [ -n "$cpuAbi" ]; then
         if [ "$arch" == "$cpuAbi" ]; then
           variantList+=("Version: $version ($vcode) | Type: $type | Arch: $arch | OS: $os | DPI: $dpi (Recommended)")
@@ -318,11 +318,11 @@ getVariant() {
         variantList+=("Version: $version ($vcode) | Type: $type | Arch: $arch | OS: $os | DPI: $dpi")
       fi
     done
-    
+
     buttons=("<Select>" "<Back>")
     if menu variantList buttons; then
-      IFS=$'\t' read -r version vcode type arch os dpi link <<< "${variants_table_row[selected]}"
-      
+      IFS=$'\t' read -r version vcode type arch os dpi link <<< "${variants_table_row[selected_option_idx]}"
+
       echo -e "$notice Selected Variant: "
       echo -e "$info versionCode: $vcode | Type: $type | Arch: $arch | OS: $os | DPI: $dpi"
       variantLink="$link"
@@ -340,7 +340,7 @@ getVariant() {
 getDownloadLink() {
   unset downloadButtonLink
   echo -e "$running Get download button link from: ${Blue}$variantLink${Reset}"
-  
+
   downloadButtonHTML=$(curl -sL --doh-url "$cloudflareDOH" -A "$USER_AGENT" -H "Referer: https://www.apkmirror.com/" "$variantLink")
   if ! grep -q "_cf_chl_" <<< "$downloadButtonHTML"; then
     or=$(echo "$downloadButtonHTML" | pup -p --charset utf-8 'a.downloadButton text{}, p:contains("- or -") text{}' 2>/dev/null)
@@ -351,7 +351,7 @@ getDownloadLink() {
         url: .href
       }]
     ')
-    
+
     if [ -n "$or" ]; then
       jsonLength=$(echo "$downloadButtonJOSN" | jq '. | length')
       downloadButtonTypes=()
@@ -363,9 +363,9 @@ getDownloadLink() {
       done
       buttons=("<Select>" "<Back>")
       if menu downloadButtonTypes buttons; then
-        fileType="${types[selected]}"
-        fileSize="${sizes[selected]}"
-        downloadButtonLink="${urls[selected]}"
+        fileType="${types[selected_option_idx]}"
+        fileSize="${sizes[selected_option_idx]}"
+        downloadButtonLink="${urls[selected_option_idx]}"
       fi
     else
       fileType=$(echo "$downloadButtonJOSN" | jq -r '.[0].type')
@@ -375,7 +375,7 @@ getDownloadLink() {
     ! grep -q "https://www.apkmirror.com" <<< "$downloadButtonLink" && downloadButtonLink="https://www.apkmirror.com$downloadButtonLink"
     downloadButtonLink="${downloadButtonLink//amp;/}"
     echo -e "Selected download type:\n$info fileType: $fileType\n$info fileSize: $fileSize\n$info downloadButtonLink: ${Blue}$downloadButtonLink${Reset}"
-  
+
     if [ "$fileType" == "Download APK" ]; then
       file_ext=".apk"
       CERTIFICATE=$(<<< "$downloadButtonHTML" awk '/<h4>APK certificate fingerprints<\/h4>/,/<h5>The cryptographic signature guarantees/' | sed -n 's/.*Certificate: *<span[^>]*>\([^<]*\)<\/span.*/\1/p' | head -n1 | html2text)
@@ -391,7 +391,7 @@ getDownloadLink() {
       finalDownloadButtonHTML=$(curl -sL --doh-url "$cloudflareDOH" -A "$USER_AGENT" -H "Referer: $variantLink" "$downloadButtonLink")  # Referer must required here
       if ! grep -q "_cf_chl_" <<< "$finalDownloadButtonHTML"; then
         finalDownloadButtonLink=$(pup -p --charset UTF-8 'a:contains("here") attr{href}' <<< "$finalDownloadButtonHTML" | head -1 2>/dev/null)
-          # https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=XXXXXXX&key=XxX 
+          # https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=XXXXXXX&key=XxX
           # https://www.androidpolice.com/2020/07/04/how-to-download-apps-without-the-play-store-and-why-apkmirror-is-the-best-place-to-get-them/
           # https://github.com/illogical-robot/apkmirror-public/issues
         [ -n "$finalDownloadButtonLink" ] && { dlLink="$(curl -sL -I --doh-url "$cloudflareDOH" -A "$USER_AGENT" -H "Referer: $variantLink" "https://www.apkmirror.com$finalDownloadButtonLink" | grep -i "location:" | head -1 | sed 's/location: //i' | tr -d '\r')"; echo -e "$good Found final download Link: ${Blue}$dlLink${Reset}"; return; } || return 1
@@ -408,7 +408,7 @@ getDownloadLink() {
 getAppDetails() {
   echo -e "$running Scraping app details from: ${Blue}$variantLink${Reset}"
   downloadButtonJSON=$(pup 'div.apk-detail-table json{}' --plain <<< "$downloadButtonHTML")
-  
+
   VERSION=$(jq -r '.. | objects | select(.text? and (.text | test("^Version:"))) | .text | sub("^Version: *"; "")' <<< "$downloadButtonJSON" | sed -E 's/ *Downloads:.*//;s/ +\(/ \(/' | head -n1)
   LANGUAGES=$(jq -r '.. | objects | select(.class == "accent_color" and .href == "#languages" and .text) | .text' <<< "$downloadButtonJSON" | head -n1)
   PACKAGE=$(jq -r '.. | objects | select(.text? and (.text | test("^Package:"))) | .text | sub("^Package: *"; "")' <<< "$downloadButtonJSON" | head -n1)
@@ -421,7 +421,7 @@ getAppDetails() {
   UPLOAD_TIME=$(jq -r '.. | objects | select(.class? == "datetime_utc" and .text?) | .text' <<< "$downloadButtonJSON" | head -n1)
   [ -z "$UPLOAD_TIME" ] && UPLOAD_TIME=$(jq -r '.. | objects | select(.text? and (.text | test("^Uploaded"))) | .text | sub("^Uploaded by .+[A-Z][a-z]{3} [0-9]{1,2}, [0-9]{4} at [0-9]{1,2}:[0-9]{2}[AP]M UTC"; "")' <<< "$downloadButtonJSON" | head -1)
   UPLOADED_BY=$(jq -r '.. | objects | select(.text? and (.text | test("^Uploaded by "))) | .text | sub("^Uploaded by *"; "")' <<< "$downloadButtonJSON" | head -n1)
-  
+
   echo "🏷️ Version: $VERSION"
   echo "🌐 Languages: $LANGUAGES"
   echo "📦 Package: $PACKAGE"

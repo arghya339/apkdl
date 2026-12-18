@@ -34,20 +34,20 @@ APKPureSearch() {
         title=$(echo "$decoded" | jq -r '.title')
         package=$(echo "$decoded" | jq -r '.packageName')
         url=$(echo "$decoded" | jq -r '.fullUrl')
-        
+
         titles[$index]="$title"
         packages[$index]="$package"
         urls[$index]="$url"
         ((index++))
       fi
     done < <(jq -r '.[] | select(.packageName != null) | @base64' <<< "$responseJSON")
-   
+
     if [ ${#titles[@]} -gt 0 ]; then
       buttons=("<Select>" "<Back>")
       if menu titles buttons; then
-        appName=${titles[$selected]}
-        pkgName=${packages[$selected]}
-        appLink=${urls[$selected]}
+        appName=${titles[selected_option_idx]}
+        pkgName=${packages[selected_option_idx]}
+        appLink=${urls[selected_option_idx]}
         echo -e "$info appName: $appName"
         echo -e "$info pkgName: $pkgName"
         echo -e "$info appLink: ${Blue}$appLink${Reset}"
@@ -68,9 +68,9 @@ APKPureSearch() {
       done
       buttons=("<Select>" "<Back>")
       if menu results buttons; then
-        appName="${appNames[$selected]}"
-        by="${bys[$selected]}"
-        appLink="${appLinks[$selected]}"
+        appName="${appNames[selected_option_idx]}"
+        by="${bys[selected_option_idx]}"
+        appLink="${appLinks[selected_option_idx]}"
         echo -e "$info Selected App: $appName by $by"
         echo -e "$info appLink: ${Blue}$appLink${Reset}"
         return
@@ -87,15 +87,15 @@ AllVersions() {
   AllVersions="$appLink/versions"
   aria2c -q -o apkpure_page.html -d "$HOME" "${ALL_HEADER[@]}" --connect-timeout=30 --save-cookies=cookies.txt --load-cookies=cookies.txt --check-certificate=false --referer="$appLink" --async-dns=true --async-dns-server="$cloudflareIP" "$AllVersions" && allVersionsHTML=$(cat "$HOME/apkpure_page.html") && rm -f ~/apkpure_page.html
   allVersionsJSON=$(pup 'ul.ver-wrap li json{}' <<< "$allVersionsHTML")
-  
+
   json_data=$(jq -r '
   [
-    .[] 
-    | .children[]? 
-    | select(.class? | contains("ver_download_link")) 
+    .[]
+    | .children[]?
+    | select(.class? | contains("ver_download_link"))
     | {
         versionName: (
-          [.. | select(.class? == "ver-item-n dt-version-name-link")? | .text][0] 
+          [.. | select(.class? == "ver-item-n dt-version-name-link")? | .text][0]
           | sub("\\n\\s+"; " ") | gsub("\\s+"; " ") | sub("^\\s+"; "")
         ),
         fileSize: [.. | select(.class? == "ver-item-s")? | .text][0],
@@ -104,25 +104,25 @@ AllVersions() {
         versionLink: [.. | select(.tag? == "a" and .href?)? | .href][0]
       }
   ]' <<< "$allVersionsJSON")
-  
+
   readarray -t versionNames < <(jq -r '.[].versionName' <<< "$json_data")
   readarray -t fileSizes < <(jq -r '.[].fileSize' <<< "$json_data")
   readarray -t updateOns < <(jq -r '.[].updateOn' <<< "$json_data")
   readarray -t variants < <(jq -r '.[].variant' <<< "$json_data")
   readarray -t versionLinks < <(jq -r '.[].versionLink' <<< "$json_data")
-  
+
   versions=()
   for i in "${!versionNames[@]}"; do
     versions+=("${versionNames[$i]} | ${fileSizes[$i]} | ${updateOns[$i]}")
   done
-  
+
   buttons=("<Select>" "<Back>")
   if menu versions buttons; then
-    versionName="${versionNames[$selected]}"
-    fileSize="${fileSizes[$selected]}"
-    updateOn="${updateOns[$selected]}"
-    variant="${variants[$selected]}"
-    versionLink="${versionLinks[$selected]}"
+    versionName="${versionNames[selected_option_idx]}"
+    fileSize="${fileSizes[selected_option_idx]}"
+    updateOn="${updateOns[selected_option_idx]}"
+    variant="${variants[selected_option_idx]}"
+    versionLink="${versionLinks[selected_option_idx]}"
     echo -e "$info versionName: $versionName"
     echo -e "$info fileSize: $fileSize"
     echo -e "$info updateOn: $updateOn"
@@ -139,7 +139,7 @@ APKPureVariant() {
   downloads=$(pup 'ul.dev-partnership-head-info li div.head text{}' <<< "$versionHTML" | sed -n '2p')
   languages=$(pup 'div.fancybox-custom-dialog-2#language-dialog ul li text{}' <<< "$versionHTML")
   permissions=$(pup 'div.fancybox-custom-dialog-2#permission-dialog ul li text{}' <<< "$versionHTML")
-  
+
   variantsJSON=$(pup 'div.apk json{}' <<< "$versionHTML")
   index=0
   while IFS= read -r line; do
@@ -163,33 +163,33 @@ APKPureVariant() {
     pkgName[$index]=$(echo "$line" | jq -r '.["data-dt-app"]')
     ((index++))
   done < <(jq -c '.[]' <<< "$variantsJSON")
-  
+
   variants=()
   for ((i=0; i<index; i++)); do
     variants+=("${versionCode[$i]} | ${architecture[$i]} | ${minAndroid[$i]} | ${TYPE[$i]} | ${screenDPI[$i]}") # ${fileSize[$i]} | ${updateDate[$i]}")
   done
-  
+
   if [ "$variant" == "true" ]; then
     buttons=("<Select>" "<Back>")
     menu variants buttons || return 1
   elif [ "$variant" == "false" ]; then
-    selected=0
+    selected_option_idx=0
   fi
-  if [[ "$selected" =~ ^[0-9]+$ ]]; then
-    version="${version[$selected]}"
-    versionCode="${versionCode[$selected]}"
-    TYPE="${TYPE[$selected]}"
-    updateOn="${updateOn[$selected]}"
-    fileSize="${fileSize[$selected]}"
-    dlLink=$(html2text <<< "${dlLink[$selected]}")
-    arch="${architecture[$selected]}"
-    requiresAndroid="${requiresAndroid[$selected]}"
-    signatures="${signatures[$selected]}"
-    screenDPI="${screenDPI[$selected]}"
-    [ "${TYPE}" == "APK" ] && fileSHA1="${fileSHA1[$selected]}" || baseAPK="${fileSHA1[$selected]}"
-    [ "${TYPE}" == "APK" ] && uploadedBy="${uploadedBy[$selected]}" || splitAPK="${uploadedBy[$selected]}"
-    pkgName="${pkgName[$selected]}"
-    baseAPK="${baseAPK[$selected]}"
+  if [[ "$selected_option_idx" =~ ^[0-9]+$ ]]; then
+    version="${version[selected_option_idx]}"
+    versionCode="${versionCode[selected_option_idx]}"
+    TYPE="${TYPE[selected_option_idx]}"
+    updateOn="${updateOn[selected_option_idx]}"
+    fileSize="${fileSize[selected_option_idx]}"
+    dlLink=$(html2text <<< "${dlLink[selected_option_idx]}")
+    arch="${architecture[selected_option_idx]}"
+    requiresAndroid="${requiresAndroid[selected_option_idx]}"
+    signatures="${signatures[selected_option_idx]}"
+    screenDPI="${screenDPI[selected_option_idx]}"
+    [ "${TYPE}" == "APK" ] && fileSHA1="${fileSHA1[selected_option_idx]}" || baseAPK="${fileSHA1[selected_option_idx]}"
+    [ "${TYPE}" == "APK" ] && uploadedBy="${uploadedBy[selected_option_idx]}" || splitAPK="${uploadedBy[selected_option_idx]}"
+    pkgName="${pkgName[selected_option_idx]}"
+    baseAPK="${baseAPK[selected_option_idx]}"
     [ "$TYPE" == "APK" ] && file_ext=".apk" || file_ext=".apks"
 
     echo -e "$info version               : $version"
@@ -229,8 +229,8 @@ dlAPKPure() {
     fi
     echo
     [ $exitStatus -eq 0 ] && { rm -f cookies.txt; break; } || sleep 5
-  done 
-  
+  done
+
   if [ $isMacOS == true ]; then
     sha1sum=$(shasum -a 1 "$apkPath" | cut -d' ' -f1)
   else

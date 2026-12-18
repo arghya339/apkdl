@@ -74,7 +74,7 @@ config() {
   local key="$1"
   local value="$2"
   local jsonFile="${3:-$apkdlJson}"
-  
+
   [ ! -f "$jsonFile" ] && jq -n "{}" > "$jsonFile"
   jq --arg key "$key" --arg value "$value" '.[$key] = $value' "$jsonFile" > temp.json && mv temp.json "$jsonFile"
 }
@@ -88,7 +88,7 @@ runCmd() {
       [ $writeSELinux == true ] && su -c "setenforce 1"
     elif rish -c "id" &>/dev/null; then
       rish -c "$cmd"
-    elif adb -s $(adb devices | grep "device$" | awk '{print $1}' | tail -1) shell "id" &>/dev/null; then
+    elif adb -s $(adb devices 2>/dev/null | grep "device$" | awk '{print $1}' | tail -1) shell "id" &>/dev/null; then
       adb -s $(adb devices 2>/dev/null | grep "device$" | awk '{print $1}' | tail -1) $cmd
     fi
   else
@@ -101,7 +101,7 @@ shellCmd() {
   if [ $isAndroid == true ]; then
     if [ $su == true ] || rish -c "id" &>/dev/null; then
       runCmd "$cmd"
-    elif adb -s $(adb devices | grep "device$" | awk '{print $1}' | tail -1) shell "id" &>/dev/null; then
+    elif adb -s $(adb devices 2>/dev/null | grep "device$" | awk '{print $1}' | tail -1) shell "id" &>/dev/null; then
       runCmd "shell $cmd"
     fi
   else
@@ -142,13 +142,13 @@ else
 fi
 
 print_apkdl() {
-  printf '\033[2J\033[3J\033[H'                                                        
-  printf "${Orange}                       _/   ${Reset}    ${White}     _/    ${Reset}${Cyan}         _/  _/${Reset}\n"   
-  printf "${Orange}    _/_/_/  _/_/_/    _/  _/${Reset}    ${White}      _/   ${Reset}${Cyan}    _/_/_/  _/ ${Reset}\n"   
-  printf "${Orange} _/    _/  _/    _/  _/_/   ${Reset}    ${White}       _/  ${Reset}${Cyan} _/    _/  _/  ${Reset}\n"   
-  printf "${Orange}_/    _/  _/    _/  _/  _/  ${Reset}    ${White}    _/     ${Reset}${Cyan}_/    _/  _/   ${Reset}\n"   
-  printf "${Orange} _/_/_/  _/_/_/    _/    _/ ${Reset}    ${White} _/        ${Reset}${Cyan} _/_/_/  _/    ${Reset}\n"   
-  printf "${Orange}        _/                  ${Reset}    ${White}           ${Reset}${Cyan}               ${Reset}\n"  
+  printf '\033[2J\033[3J\033[H'
+  printf "${Orange}                       _/   ${Reset}    ${White}     _/    ${Reset}${Cyan}         _/  _/${Reset}\n"
+  printf "${Orange}    _/_/_/  _/_/_/    _/  _/${Reset}    ${White}      _/   ${Reset}${Cyan}    _/_/_/  _/ ${Reset}\n"
+  printf "${Orange} _/    _/  _/    _/  _/_/   ${Reset}    ${White}       _/  ${Reset}${Cyan} _/    _/  _/  ${Reset}\n"
+  printf "${Orange}_/    _/  _/    _/  _/  _/  ${Reset}    ${White}    _/     ${Reset}${Cyan}_/    _/  _/   ${Reset}\n"
+  printf "${Orange} _/_/_/  _/_/_/    _/    _/ ${Reset}    ${White} _/        ${Reset}${Cyan} _/_/_/  _/    ${Reset}\n"
+  printf "${Orange}        _/                  ${Reset}    ${White}           ${Reset}${Cyan}               ${Reset}\n"
   printf "${Orange}       _/                   ${Reset}   ${White}_/_/_/_/_/  ${Reset}${Cyan}               ${Reset}\n"
   echo
 }
@@ -225,7 +225,7 @@ genPMCmd() {
   Installer=$(jq -r '.Installer' "$apkdlJson" 2>/dev/null)
   Reinstall=$(jq -r '.Reinstall' "$apkdlJson" 2>/dev/null)
   EnableRoolback=$(jq -r '.EnableRoolback' "$apkdlJson" 2>/dev/null)
-  
+
   if [ $InstallPackageFor -eq 0 ]; then
     if [ $isAndroid == true ]; then
       pmCmd="--user $(am get-current-user)"
@@ -297,8 +297,8 @@ downloadAPK() {
     fi
     echo
     [ $exitStatus -eq 0 ] && break || sleep 5
-  done 
-  
+  done
+
   if [ $isMacOS == true ]; then
     sha256sum=$(shasum -a 256 "$apkPath" | cut -d' ' -f1)
   else
@@ -567,7 +567,7 @@ clearAppCaches() {
   if [ $isAndroid == true ]; then
     #size=$(su -c "du -bsh /data/data/com.termux/cache/" | cut -f1) && echo "cache size of com.termux: $size"
     #su -c "echo \"Removing cache of com.termux\"; rm -rf /data/data/com.termux/cache/* 2>/dev/null"
-    
+
     totalSizeB=$(su -c "du -bsc /data/data/*/cache 2>/dev/null | grep total | cut -f1")
     totalSize=$(su -c "du -bsch /data/data/*/cache 2>/dev/null | grep total | cut -f1") && echo -e "$info total cache size: $totalSize"
     echo -e "$running Clear app cache.."
@@ -582,7 +582,7 @@ clearAppCaches() {
     #adb -s $serial shell 'su -c "
     #  echo \"Removing cache of com.termux\"
     #  rm -rf /data/data/com.termux/cache/* 2>/dev/null"'
-    
+
     totalSizeB=$(adb -s $serial shell 'su -c "du -bsc /data/data/*/cache 2>/dev/null | grep total | cut -f1"')
     totalSize=$(adb -s $serial shell 'su -c "du -bsch /data/data/*/cache 2>/dev/null | grep total | cut -f1"') && echo -e "$info total cache size: $totalSize"
     echo -e "$running Clear app cache.."
@@ -612,11 +612,11 @@ while true; do
   if { [ $isAndroid == false ] || [ -n "$serial" ]; } || [ $isAndroid == true ]; then
     options+=(Configuration)
   fi
-  menu options eButtons "" "" $selected_opt && selected_opt=$selected
-  case "${options[selected_option]}" in
+  menu options eButtons "" "" $selected_opt && selected_opt=$selected_option_idx
+  case "${options[selected_opt]}" in
     PlayStore)
       source $apkdl/play.sh
-      
+
       gPlayApiSearchApps
       [ $? -eq 0 ] && gPlayApiAppDetails && gPlayApiDownloadApp
       if [ $? -eq 0 ]; then
@@ -726,7 +726,7 @@ while true; do
       ;;
     APKMirror)
       buttons=("<appName>" "<pkgName>"); confirmPrompt "Please select a method to get appLink" "buttons" && opt=appName || opt=pkgName
-     
+
       if [ "$opt" == "appName" ]; then
         searchApp
         [ $? -ne 0 ] && continue
@@ -734,13 +734,13 @@ while true; do
         fetchAppsInfo
         [ $? -ne 0 ] && continue
       fi
-      
+
       getLatestUploads
       [ $? -ne 0 ] && continue
-      
+
       getVariant
       [ $? -ne 0 ] && continue
-      
+
       getDownloadLink
       if [ $? -eq 0 ]; then
         getAppDetails
@@ -828,7 +828,7 @@ while true; do
     ReVanced|Morphe|RVX)
       RVdl "${options[selected_option]}"
       [ $? -ne 0 ] && continue
-      
+
       if [ -n "$version" ]; then
         buttons=("<Auto>" "<Manual>"); confirmPrompt "Please select a method to get versionLink" "buttons" && opt=Auto || opt=Manual
         if [ "$opt" == "Auto" ]; then
@@ -842,10 +842,10 @@ while true; do
         getLatestUploads
         [ $? -ne 0 ] && continue
       fi
-      
+
       getVariant
       [ $? -ne 0 ] && continue
-      
+
       getDownloadLink
       if [ $? -eq 0 ]; then
         getAppDetails
@@ -879,9 +879,9 @@ while true; do
         [ "$(su -c 'getenforce 2>/dev/null')" = "Enforcing" ] && { su -c "setenforce 0"; writeSELinux=1; } || writeSELinux=0
       fi
       while true; do
-        menu ma_options bButtons "" "" $selected_ma && selected_ma="$selected" || break
+        menu ma_options bButtons "" "" $selected_ma && selected_ma="$selected_option_idx" || break
         case "${ma_options[selected_ma]}" in
-          appUpdates)      
+          appUpdates)
             if [ "$AppUpdatesSource" == "PlayStore" ]; then
               source $apkdl/play.sh
               [ ${#apps[@]} -eq 0 ] && gPlayApiAppsUpdates
@@ -993,7 +993,7 @@ while true; do
         if { [ $isAndroid == false ] && [ -n "$serial" ]; } || { [ $isAndroid == true ] && { [ $su == true ] || [ $rish == true ] || [ $adb == true ]; }; }; then
           s_options+=(ShowSystemApps)
         fi
-        menu s_options bButtons "" "" $selected_settings && selected_settings="$selected" || break
+        menu s_options bButtons "" "" $selected_settings && selected_settings="$selected_option_idx" || break
         case "${s_options[selected_settings]}" in
           printArt)
             confirmPrompt "Show apkdl branding on launch" tfButtons "$printArt" && printArt=true || printArt=false
@@ -1040,7 +1040,7 @@ while true; do
             while true; do
               genPMCmd
               io_options=("Install Package for *user" "Allow Downgrade with keeps App data (reboot required)" "Grant All Runtime/ Requested Permissions" Installed\ as\ test-only\ app Bypass\ Low\ Target\ SDK\ Bolck Disable\ Play\ Protect\ Package\ Verification Disable\ Verify\ Adb\ Installs Installer "Reinstall (Replace/ Upgrade) Existing Installed Package" Enable\ Version\ Roolback)
-              menu io_options bButtons "" "" $selected_io && selected_io="$selected" || break
+              menu io_options bButtons "" "" $selected_io && selected_io="$selected_option_idx" || break
               case "${io_options[selected_io]}" in
                 "Install Package for *user")
                   buttons=("<default-user>" "<all-users>"); confirmPrompt "InstallPackageFor" buttons "$InstallPackageFor" && InstallPackageFor=0 || InstallPackageFor=1
@@ -1079,7 +1079,7 @@ while true; do
                   esac
                   installerName=(Play\ Store Package\ Installer Shell ADB)
                   installerPackage=("com.android.vending" "com.android.packageinstaller" "com.android.shell" "adb")
-                  menu installerName bButtons installerPackage "" $selected_option && { Installer="${installerPackage[selected]}"; config "Installer" "$Installer"; }
+                  menu installerName bButtons installerPackage "" $selected_option && { Installer="${installerPackage[selected_option_idx]}"; config "Installer" "$Installer"; }
                   ;;
                 "Reinstall (Replace/ Upgrade) Existing Installed Package")
                   confirmPrompt "Reinstall" tfButtons "$Reinstall" && Reinstall=true || Reinstall=false
@@ -1119,7 +1119,7 @@ while true; do
             done
             for ((i=0; i<${#jdkVersions[@]}; i++)); do [ ${jdkVersions[i]} -eq $jdkVersion ] && selected_jdk=$i; done
             # Select JDK versions
-            menu jdkVersions bButtons "" "" $selected_jdk && version="${jdkVersions[selected]}"
+            menu jdkVersions bButtons "" "" $selected_jdk && version="${jdkVersions[selected_option_idx]}"
             # Set JDK versions
             if [ -n "$version" ]; then
               echo -e "$info Selected: openjdk-$version"
@@ -1153,7 +1153,7 @@ while true; do
               "Aptoide") selected_up=3 ;;
             esac
             Sources=(PlayStore AppGallery APKMirror Aptoide)
-            menu Sources bButtons "" "" $selected_up && { AppUpdatesSource="${Sources[selected]}"; config "AppUpdatesSource" "$AppUpdatesSource"; }
+            menu Sources bButtons "" "" $selected_up && { AppUpdatesSource="${Sources[selected_option_idx]}"; config "AppUpdatesSource" "$AppUpdatesSource"; }
             ;;
           ShowSystemApps)
             confirmPrompt "ShowSystemApps" tfButtons "$ShowSystemApps" && ShowSystemApps=true || ShowSystemApps=false

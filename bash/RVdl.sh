@@ -25,7 +25,7 @@ RVdl() {
   else
     config "$organization" "$current_patches_release_version"  # Store current patches release version in apkdlJson file
     echo -e "$running Fetching fresh data from APKMirror API..."
-  
+
     if [ "$organization" == "ReVanced" ]; then
       # Get list of patches from current patches release using ReVanced API
       [ $PreReleasePatches == false ] && branch="stable" || branch="dev"
@@ -37,21 +37,21 @@ RVdl() {
     result=$(jq '[.[] | select(.compatiblePackages != null) | .compatiblePackages | if type == "array" then .[] else to_entries[] end] | group_by(if .key then .key elif .packageName then .packageName else .versions.packageName end) | map({package: (if .[0].key then .[0].key elif .[0].packageName then .[0].packageName else .[0].versions.packageName end), version: (if .[0].value then ([.[].value] | flatten | map(select(. != null)) | unique | sort | .[-1]) elif .[0].targets then ([.[].targets[]?.version] | unique | sort | .[-1]) else ([.[].versions.targets[]?.version] | unique | sort | .[-1]) end | if . == null or . == "" then null else . end)}) | map(select(.package != null))' <<< "$patchesJson")
     total_apps=$(jq length <<< "$result")
     pkgName=($(jq -r ".[].package" <<< "$result"))
-  
+
     pkgNames=$(sed 's/ /", "/g; s/^/"/; s/$/"/' <<< "${pkgName[@]}")
     RESPONSE_JSON=$(curl -sL --doh-url "$cloudflareDOH" $APKM_REST_API_URL -A "$USER_AGENT" -H 'Accept: application/json' -H 'Content-Type: application/json' -H "Authorization: Basic $AUTH_TOKEN" -d "{\"pnames\":[$pkgNames]}")
-  
+
     exists_pname=($(jq -r '.data[] | select(.exists == true) | .pname' <<< "$RESPONSE_JSON"))
     not_exists_pname=($(jq -r '.data[] | select(.exists == false) | .pname' <<< "$RESPONSE_JSON"))
     echo -e "$info total_apps: $total_apps\n$good found: ${#exists_pname[@]}\n$notice not-found: ${#not_exists_pname[@]}"
-  
+
     declare -a appName appLink version
     for i in ${!exists_pname[@]}; do
       appName[i]="$(jq -r ".data[] | select(.pname == \"${exists_pname[i]}\") | .app.name" <<< "$RESPONSE_JSON")"
       version[i]="$(echo "$result" | jq -r ".[] | select(.package == \"${exists_pname[i]}\") | .version")"
       appLink[i]="https://apkmirror.com$(jq -r ".data[] | select(.pname == \"${exists_pname[i]}\") | .app.link" <<< "$RESPONSE_JSON")"
     done
-  
+
     # Initialize empty JSON array
     apps_json="[]"
     for i in ${!exists_pname[@]}; do
@@ -77,15 +77,15 @@ RVdl() {
   mapfile -t links < <(echo "$apps_json" | jq -r '.[].link')
 
   buttons=("<Select>" "<Back>")
-  menu names buttons || selected=
+  menu names buttons || selected_option_idx=
 
-  if [ -n "$selected" ]; then
+  if [ -n "$selected_option_idx" ]; then
     # Get selected item details from arrays
-    appName="${names[$selected]}"
+    appName="${names[selected_option_idx]}"
     searchTerm=$(echo "$appName" | sed 's/ /+/g')
-    pkgName="${packages[$selected]}"
-    version="${versions[$selected]}"
-    appLink="${links[$selected]}"
+    pkgName="${packages[selected_option_idx]}"
+    version="${versions[selected_option_idx]}"
+    appLink="${links[selected_option_idx]}"
 
     # Print results
     echo "Selected App:"

@@ -116,7 +116,7 @@ detailsList() {
 gPlayApiSearchApps() {
   toc
   while true; do read -r -p ">> Enter appName: " inputAppName; [[ "$inputAppName" =~ ^[Qq] ]] && inputAppName=; break; [ -n "$inputAppName" ] && break || echo -e "$notice Please enter a valid appName!"; done
-  
+
   if [ -n "$inputAppName" ]; then
     query=$(echo "$inputAppName" | sed 's/ /+/g')
     page=1
@@ -151,7 +151,7 @@ gPlayApiSearchApps() {
         pkg="${pkgs[0]}"
         break
       else
-        buttons=("<Select>" "<Back>"); if menu appInfo buttons; then selected=${selected}; else break; fi
+        buttons=("<Select>" "<Back>"); if menu appInfo buttons; then selected=${selected_option_idx}; else break; fi
         if [ "${appInfo[selected]}" == "First" ]; then
           page=1
           continue
@@ -309,14 +309,14 @@ gPlayApiShowUpdates() {
   buttons=("<Select>" "<Back>")
   if [ ${#apps[@]} -ge 1 ]; then
     if menu apps buttons; then
-      appName="${anames[selected]}"
-      pkg="${pnames[selected]}"
-      offerType=${otypes[selected]}
-      appIconURL="${appicons[selected]}"
-      versionName="${vnames[selected]}"
-      versionCode="${vcodes[selected]}"
-      targetAPILevel=${targetapis[selected]}
-      installedVersionCode="${ivcodes[selected]}"
+      appName="${anames[selected_option_idx]}"
+      pkg="${pnames[selected_option_idx]}"
+      offerType=${otypes[selected_option_idx]}
+      appIconURL="${appicons[selected_option_idx]}"
+      versionName="${vnames[selected_option_idx]}"
+      versionCode="${vcodes[selected_option_idx]}"
+      targetAPILevel=${targetapis[selected_option_idx]}
+      installedVersionCode="${ivcodes[selected_option_idx]}"
       GAME=$(awk -v p="${pkg}" '$0~"1: \""p"\""{f=1} $0~/1: "com\./&&$0!~p&&$0!~/gms|vending|play\.games/{f=0;i=0} f&&/53 \{/{i=1} i&&/1:/{gsub(/"/,"",$2);print $2;exit}' <<< "$bulkDetails")
       Files=("${pkg}")
       if [ -n "$GAME" ]; then
@@ -393,7 +393,7 @@ gPlayApiDownloadApp() {
   protoc --decode_raw < acquire.protobuf > acquire.txt && rm -f acquire.protobuf
   grep -q "DF-DFERH-01" acquire.txt && echo -e "$notice $appName already acquire!" || echo -e "$good $appName acquire successfully."
   rm -f acquire.txt
-  
+
   # Google's servers check their records. "Does this account have an entitlement for this app?" If acquire step was successful (or happened in past), answer is yes, and a delivery token is generated.
   # get Delivery Token using purchase endpoint
   curl -sL -X POST "$purchaseURL" "${Headers[@]}" -H "Accept: application/x-protobuf" -d "doc=$pkg&ot=$offerType&vc=$versionCode" -o "purchase.protobuf"
@@ -402,7 +402,7 @@ gPlayApiDownloadApp() {
   cookie=$(awk -F'"' '/^    55: "/ {print $2; exit}' <<< "$purchase")  # ANDROIDSECURE cookie (download cookie)
   token=$(awk '/5 \{/ {f=1} f && /2:/ {print $2; exit}' <<< "$purchase" | tr -d '"')  # Delivery Token
   { [ -n "$cookie" ] && [ -n "$token" ]; } && echo -e "$info cookie: $cookie\n$info token: $token"
-  
+
   #echo -e "$notice purchaseHistory"
   #curl -sL -X GET "$purchaseHistoryURL?o=0" "${Headers[@]}" -o "purchaseHistory.protobuf"  # offset=0 to start from beginning of purchase history
   #protoc --decode_raw < purchaseHistory.protobuf && rm -f purchaseHistory.protobuf
@@ -415,7 +415,7 @@ gPlayApiDownloadApp() {
   fi
   curl -sL "$dlURL" "${Headers[@]}" -H "Accept: application/x-protobuf" -o "delivery.protobuf"
   protoc --decode_raw < delivery.protobuf > delivery.txt && rm -f delivery.protobuf
-  
+
   # Extract File Size, Download Url and File SHA-1 from delivery.txt
   Sizes=($(awk '/2 \{/ {in_block=1} in_block && /1: [0-9]+/ {print $2; exit}' delivery.txt | tr -d '"'))  # base.apk fileSize
   URLs=($(awk '/2 \{/ {in_block=1} in_block && /3:/ {print $2; exit}' delivery.txt | tr -d '"'))  # base.apk dlUrl
@@ -432,7 +432,7 @@ gPlayApiDownloadApp() {
     fi
   done
   rm -f delivery.txt
-  
+
   # DOWNLOADING FILES
   [ -n "$GAME" ] && apk_ext="xapk" || apk_ext="apks"
   fileName="${appName}_v${versionName}-${versionCode}.$apk_ext"
@@ -468,7 +468,7 @@ gPlayApiDownloadApp() {
         echo -e "$notice SHA1 SUM Diffs - Expected: ${Cyan}$remoteFileSHA${Reset} ~ Result: ${Cyan}$downloadedFileSHA${Reset}"
       fi
     done
-  
+
     appInfo=$($aapt2 dump badging "$HOME/${fileNames[0]}" 2>/dev/null)
     minSdkVersion=$(awk -F"'" '/minSdkVersion/ {print $2}' <<< $appInfo)
     targetSdkVersion=$(awk -F"'" '/^targetSdkVersion/ {print $2}' <<< $appInfo)

@@ -6,18 +6,18 @@ UptodownSearch() {
   while true; do read -r -p ">> Enter appName: " appName; [[ "$appName" =~ ^[Qq] ]] && appName=; break; [ -n "$appName" ] && break || echo -e "$notice Please enter a valid appName!"; done
   if [ -n "$appName" ]; then
     app_name=$(echo "$appName" | tr '[:upper:]' '[:lower:]' | sed 's/ /+/g')
-    
+
     page=1
     index=0
-    
+
     while IFS= read -r line; do
       name=$(echo "$line" | jq -r '.name')
       url=$(echo "$line" | jq -r '.url')
       description=$(echo "$line" | jq -r '.description')
-    
+
       name=$(html2text <<< "$name")
       description=$(html2text <<< "$description")
-    
+
       if [[ -n "$name" && "$name" != "null" ]]; then
         names[$index]="$name"
         urls[$index]="$url"
@@ -25,18 +25,18 @@ UptodownSearch() {
         ((index++))
       fi
     done < <(curl -sL -A "$USER_AGENT" "https://en.uptodown.com/android/search?query=${app_name}&page=$page" | pup '.item json{}' | jq -c '.[] | {name: .children[1].children[0].children[0].text, description: .children[2].text, url: .children[1].children[0].href}')
-  
+
     for i in "${!names[@]}"; do
       [ $i -eq 0 ] && availableApps=("${names[$i]} - ${descriptions[$i]}") || availableApps+=("${names[$i]} - ${descriptions[$i]}")
     done
-  
-    buttons=("<Select>" "<Back>"); if menu availableApps buttons; then selected=$selected; else selected=""; fi
-  
+
+    buttons=("<Select>" "<Back>"); if menu availableApps buttons; then selected=$selected_option_idx; else selected=""; fi
+
     if [[ "$selected" =~ ^[0-9]+$ ]]; then
-      appName="${names[$selected]}"
-      appLink="${urls[$selected]}"
+      appName="${names[selected]}"
+      appLink="${urls[selected]}"
       echo -e "$info Selected app: $appName"
-      echo -e "$info Description: ${descriptions[$selected]}"
+      echo -e "$info Description: ${descriptions[selected]}"
       echo -e "$info appLink: ${Blue}$appLink${Reset}"
       return
     else
@@ -74,7 +74,7 @@ UptodownVersionLink() {
         [ $page -ne 1 ] && availableVersions+=("SEE LESS")
         availableVersions+=("SEE MORE")
         if menu availableVersions buttons; then
-          selected=$selected
+          selected=$selected_option_idx
           if [ $page -ne 1 ] && [ $selected -eq $((${#availableVersions[@]}-2)) ]; then
             ((page--))
             continue
@@ -82,13 +82,13 @@ UptodownVersionLink() {
             ((page++))
             continue
           else
-            versionLink="${versionURLs[$selected]}"
+            versionLink="${versionURLs[selected]}"
             echo -e "\n$info Selected version details:"
-            echo -e "$info fileID (versionID)         : ${fileIDs[$selected]}"
-            echo -e "$info version                    : ${versions[$selected]}"
-            echo -e "$info sdkVersion (minAndroid)    : ${sdkVersions[$selected]}"
-            echo -e "$info kindFile (fileType)        : ${kindFiles[$selected]}"
-            echo -e "$info lastUpdate                 : ${lastUpdates[$selected]}"
+            echo -e "$info fileID (versionID)         : ${fileIDs[selected]}"
+            echo -e "$info version                    : ${versions[selected]}"
+            echo -e "$info sdkVersion (minAndroid)    : ${sdkVersions[selected]}"
+            echo -e "$info kindFile (fileType)        : ${kindFiles[selected]}"
+            echo -e "$info lastUpdate                 : ${lastUpdates[selected]}"
             echo -e "$info versionURL                 : ${Blue}$versionLink${Reset}"
             return
             break
@@ -142,8 +142,8 @@ UptodownDownloadLink() {
       return
     else
       if menu variants buttons; then
-        selected=$selected
-        location_url="${location_urls[$selected]}"
+        selected=$selected_option_idx
+        location_url="${location_urls[selected]}"
         data_url=$(curl -sL -A "$USER_AGENT" "$location_url" | pup '#detail-download-button attr{data-url}')
         dlLink="https://dw.uptodown.com/dwn/${data_url}"
         echo -e "$info dlUrl: ${Blue}$dlLink${Reset}"
@@ -157,7 +157,7 @@ UptodownDownloadLink() {
 
 UptodownAppInfo() {
   [ -n "$dataVersion" ] && variantHTML=$(curl -sL -A "$USER_AGENT" "$location_url")
-  
+
   version=$(pup 'div.version json{}' <<< "$variantHTML" | jq -r '.[0].text')
   pkgName=$(grep -A1 "Package Name" <<< "$variantHTML" | tail -1 | sed -e 's/<[^>]*>//g' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
   size=$(grep -A1 "Size" <<< "$variantHTML" | tail -1 | sed -e 's/<[^>]*>//g' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')

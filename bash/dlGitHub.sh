@@ -5,7 +5,7 @@
 searchGH() {
   while true; do read -r -p ">> Enter repoName: " repoName; [[ "$repoName" =~ ^[Qq] ]] && repoName=; break; [ -n "$repoName" ] && break || echo -e "$notice Please enter a valid repoName!"; done
   repoName=$(echo $repoName  | sed 's/ /%20/g')
-  
+
   if [ -n "$repoName" ]; then
     page=1
     while true; do
@@ -40,7 +40,7 @@ searchGH() {
       availableRepo+=(Next)
       buttons=("<Select>" "<Back>")
       if menu availableRepo buttons; then
-        selected=$selected;
+        selected=$selected_option_idx;
         if { [ $page -eq 1 ] && [ $selected -eq $((${#availableRepo[@]}-2)) ]; } || { [ $page -ne 1 ] && [ $selected -eq $((${#availableRepo[@]}-3)) ]; }; then
           read -r -p ">> Enter users name: " users
           if [ -n "$users" ]; then
@@ -102,7 +102,7 @@ searchGH() {
 
 Latest() {
   response=$(curl -sL ${ghAuth} $releasesUrl/latest)
-  
+
   html_url=$(echo "$response" | jq -r '.html_url')
   tag_name=$(echo "$response" | jq -r '.tag_name')
   name=$(echo "$response" | jq -r '.name')
@@ -114,7 +114,7 @@ Latest() {
   for i in "${!release_info[@]}"; do
     echo "${release_info[i]}"
   done
-  
+
   asset_names=($(echo "$response" | jq -r '.assets[] | .name'))
   asset_sizes=($(echo "$response" | jq -r '.assets[] | .size'))
   asset_digests=($(echo "$response" | jq -r '.assets[] | .digest'))
@@ -122,19 +122,19 @@ Latest() {
   asset_created_ats=($(echo "$response" | jq -r '.assets[] | .created_at'))
   asset_updated_ats=($(echo "$response" | jq -r '.assets[] | .updated_at'))
   asset_browser_download_urls=($(echo "$response" | jq -r '.assets[] | .browser_download_url'))
-  
+
   for i in "${!asset_names[@]}"; do
     assets+=("name: ${asset_names[$i]} | size: ${asset_sizes[$i]} bytes | download: ${asset_download_counts[$i]} | created: ${asset_created_ats[$i]} | updated: ${asset_updated_ats[$i]}")
   done
   buttons=("<Select>" "<Back>")
     if menu assets buttons; then
-      asset_name=${asset_names[$selected]}
-      asset_size=${asset_sizes[$selected]}
-      asset_digest=${asset_digests[$selected]}
-      asset_download_count=${asset_download_counts[$selected]}
-      asset_created_at=${asset_created_ats[$selected]}
-      asset_updated_at=${asset_updated_ats[$selected]}
-      asset_browser_download_url=${asset_browser_download_urls[$selected]}
+      asset_name=${asset_names[selected_option_idx]}
+      asset_size=${asset_sizes[selected_option_idx]}
+      asset_digest=${asset_digests[selected_option_idx]}
+      asset_download_count=${asset_download_counts[selected_option_idx]}
+      asset_created_at=${asset_created_ats[selected_option_idx]}
+      asset_updated_at=${asset_updated_ats[selected_option_idx]}
+      asset_browser_download_url=${asset_browser_download_urls[selected_option_idx]}
       echo -e "$info asset_name: $asset_name"
       echo -e "$info asset_browser_download_url: ${Blue}$asset_browser_download_url${Reset}"
       return
@@ -151,7 +151,7 @@ Releases() {
     release_names=() release_html_urls=() release_tag_names=() release_created_ats=() release_updated_ats=() release_published_ats=() release_assets_list=()
 
     releaseCount=$(echo "$response" | jq -r 'length')
-  
+
     for ((i=0; i<releaseCount; i++)); do
       release_names[$i]=$(echo "$response" | jq -r ".[$i].name")
       release_html_urls[$i]=$(echo "$response" | jq -r ".[$i].html_url")
@@ -161,7 +161,7 @@ Releases() {
       release_published_ats[$i]=$(echo "$response" | jq -r ".[$i].published_at")
       release_assets_list[$i]=$(echo "$response" | jq -r ".[$i].assets")
     done
-  
+
     releases=()
     for i in "${!release_names[@]}"; do
       releases+=("name: ${release_names[$i]} | published: ${release_published_ats[$i]} | updated: ${release_updated_ats[$i]}")
@@ -171,23 +171,23 @@ Releases() {
 
     buttons=("<Select>" "<Back>")
     if menu releases buttons; then
-      if [ $page -ne 1 ] && [ $selected -eq $((${#releases[@]}-2)) ]; then
+      if [ $page -ne 1 ] && [ $selected_option_idx -eq $((${#releases[@]}-2)) ]; then
         ((page--))
         continue
-      elif [ $selected -eq $((${#releases[@]}-1)) ]; then
+      elif [ $selected_option_idx -eq $((${#releases[@]}-1)) ]; then
         ((page++))
         continue
       else
-        echo -e "\n${info} Selected Release: ${release_names[$selected]}"
-        echo -e "${info} HTML URL: ${Blue}${release_html_urls[$selected]}${Reset}"
-        echo -e "${info} Tag Name: ${release_tag_names[$selected]}"
-        echo -e "${info} Created: ${release_created_ats[$selected]}"
-        echo -e "${info} Updated: ${release_updated_ats[$selected]}"
-        echo -e "${info} Published: ${release_published_ats[$selected]}"
-    
-        assetsJSON="${release_assets_list[$selected]}"
+        echo -e "\n${info} Selected Release: ${release_names[selected_option_idx]}"
+        echo -e "${info} HTML URL: ${Blue}${release_html_urls[selected_option_idx]}${Reset}"
+        echo -e "${info} Tag Name: ${release_tag_names[selected_option_idx]}"
+        echo -e "${info} Created: ${release_created_ats[selected_option_idx]}"
+        echo -e "${info} Updated: ${release_updated_ats[selected_option_idx]}"
+        echo -e "${info} Published: ${release_published_ats[selected_option_idx]}"
+
+        assetsJSON="${release_assets_list[selected_option_idx]}"
         assetCount=$(echo "$assetsJSON" | jq -r 'length')
-    
+
         asset_names=() asset_sizes=() asset_digests=() asset_download_counts=() asset_created_ats=() asset_updated_ats=() asset_browser_download_urls=()
 
         for ((i=0; i<assetCount; i++)); do
@@ -208,7 +208,7 @@ Releases() {
         if [ ${#assets[@]} -gt 1 ]; then
           buttons=("<Select>" "<Back>")
           if menu assets buttons; then
-            selected=$selected
+            selected=$selected_option_idx
           else
             selected=
           fi
@@ -216,13 +216,13 @@ Releases() {
           selected=0
         fi
         if [[ "$selected" =~ ^[0-9]+$ ]]; then
-          asset_name=${asset_names[$selected]}
-          asset_size=${asset_sizes[$selected]}
-          asset_digest=${asset_digests[$selected]}
-          asset_download_count=${asset_download_counts[$selected]}
-          asset_created_at=${asset_created_ats[$selected]}
-          asset_updated_at=${asset_updated_ats[$selected]}
-          asset_browser_download_url=${asset_browser_download_urls[$selected]}
+          asset_name=${asset_names[selected]}
+          asset_size=${asset_sizes[selected]}
+          asset_digest=${asset_digests[selected]}
+          asset_download_count=${asset_download_counts[selected]}
+          asset_created_at=${asset_created_ats[selected]}
+          asset_updated_at=${asset_updated_ats[selected]}
+          asset_browser_download_url=${asset_browser_download_urls[selected]}
           echo -e "$info asset_name: $asset_name"
           echo -e "$info asset_browser_download_url: ${Blue}$asset_browser_download_url${Reset}"
           return
@@ -249,10 +249,10 @@ ghActions() {
   done
   buttons=("<Select>" "<Back>")
   if menu workflowsList buttons; then
-    workflowsName=${workflowsNames[selected]}
-    workflows_url=${workflows_urls[selected]}
+    workflowsName=${workflowsNames[selected_option_idx]}
+    workflows_url=${workflows_urls[selected_option_idx]}
     echo -e "$info selected: $workflowsName"
-    
+
     runsJson=$(curl -sL "$workflows_url/runs?page=1")
     runsCount=$(jq -r '.total_count' <<< "$runsJson")
     runs_ids=($(jq -r '.workflow_runs.[].id' <<< "$runsJson"))
@@ -269,9 +269,9 @@ ghActions() {
       runsList+=("${display_titles[i]} | ${status[i]} | ${head_branchs[i]} | ${run_started_ats[i]} | ${conclusions[i]} | #${run_numbers[i]} | ${actors[i]}")
     done
     if menu runsList buttons; then
-      runs_id=${runs_ids[selected]}
-      display_title=${display_titles[selected]}
-      runs_url=${runs_urls[selected]}
+      runs_id=${runs_ids[selected_option_idx]}
+      display_title=${display_titles[selected_option_idx]}
+      runs_url=${runs_urls[selected_option_idx]}
       echo -e "$info selected: $display_title"
 
       artifactsJson=$(curl -sL "$runs_url/artifacts")
@@ -289,11 +289,11 @@ ghActions() {
         artifactsList+=("${names[i]} | ${sizes[i]} | ${created_ats[i]} | expired: ${expired[i]} (${expires_ats[i]})")
       done
       if menu artifactsList buttons; then
-        artifacts_id=${artifacts_ids[selected]}
-        name=${names[selected]}
-        size=${names[selected]}
-        archive_download_url=${archive_download_urls[selected]}
-        digest=${digests[selected]}
+        artifacts_id=${artifacts_ids[selected_option_idx]}
+        name=${names[selected_option_idx]}
+        size=${names[selected_option_idx]}
+        archive_download_url=${archive_download_urls[selected_option_idx]}
+        digest=${digests[selected_option_idx]}
         echo -e "$info dlUrl: ${Blue}$archive_download_url${Reset}"
         browser_download_url="https://github.com/$owner/$repo/actions/runs/$runs_id/artifacts/$artifacts_ids"
         echo -e "$info browser_download_url: ${Blue}$browser_download_url${Reset}"

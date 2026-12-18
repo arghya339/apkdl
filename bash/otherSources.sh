@@ -34,12 +34,12 @@ codebergSearch() {
       availableRepo+=(Next)
       buttons=("<Select>" "<Back>")
       if menu availableRepo buttons; then
-        if [ "${availableRepo[selected]}" == "Previous" ]; then
+        if [ "${availableRepo[selected_option_idx]}" == "Previous" ]; then
           ((page--))
-        elif [ "${availableRepo[selected]}" == "Next" ]; then
+        elif [ "${availableRepo[selected_option_idx]}" == "Next" ]; then
           ((page++))
         else
-          full_name="${full_names[selected]}"
+          full_name="${full_names[selected_option_idx]}"
           echo "selected: $full_name"
           return
           break
@@ -81,12 +81,12 @@ codebergWebSearch() {
       [ $page -ne 1 ] && availableRepo+=(Previous)
       availableRepo+=(Next)
       if menu availableRepo bButtons; then
-        if [ "${availableRepo[selected]}" == "Previous" ]; then
+        if [ "${availableRepo[selected_option_idx]}" == "Previous" ]; then
           ((page--))
-        elif [ "${availableRepo[selected]}" == "Next" ]; then
+        elif [ "${availableRepo[selected_option_idx]}" == "Next" ]; then
           ((page++))
         else
-          full_name="${full_names[selected]}"
+          full_name="${full_names[selected_option_idx]}"
           echo "selected: $full_name"
           return
         fi
@@ -113,8 +113,8 @@ codebergLatestReleases() {
   done
   buttons=("<Select>" "<Back>")
   if menu assets buttons; then
-    assets_name="${assets_names[selected]}"
-    dlUrl="${browser_download_urls[selected]}"
+    assets_name="${assets_names[selected_option_idx]}"
+    dlUrl="${browser_download_urls[selected_option_idx]}"
     echo -e "dlUrl: ${Blue}$dlUrl${Reset}"
     fileName="$assets_name"
     filePath="$Download/$fileName"
@@ -146,12 +146,12 @@ codebergReleases() {
     releases+=(Next)
     buttons=("<Select>" "<Back>")
     if menu releases buttons; then
-      if [ "${releases[selected]}" == "Previous" ]; then
+      if [ "${releases[selected_option_idx]}" == "Previous" ]; then
         ((page--))
-      elif [ "${releases[selected]}" == "Next" ]; then
+      elif [ "${releases[selected_option_idx]}" == "Next" ]; then
         ((page++))
       else
-        selected_assets="${releases_assets[selected]}"
+        selected_assets="${releases_assets[selected_option_idx]}"
         assetsCount=$(jq -r 'length' <<< "$selected_assets")
         declare -a assets_names assets_sizes download_counts created_ats browser_download_urls
         for ((i=0; i<${assetsCount}; i++)); do
@@ -167,8 +167,8 @@ codebergReleases() {
         done
         buttons=("<Select>" "<Back>")
         if menu assets buttons; then
-          assets_name="${assets_names[selected]}"
-          dlUrl="${browser_download_urls[selected]}"
+          assets_name="${assets_names[selected_option_idx]}"
+          dlUrl="${browser_download_urls[selected_option_idx]}"
           echo -e "dlUrl: ${Blue}$dlUrl${Reset}"
           fileName="$assets_name"
           filePath="$Download/$fileName"
@@ -197,8 +197,8 @@ iodPackagesIndex() {
   done
   buttons=("<Select>" "<Back>")
   if menu versionsList buttons; then
-    versionName="${versionNames[selected]}"
-    versionCode="${versionCodes[selected]}"
+    versionName="${versionNames[selected_option_idx]}"
+    versionCode="${versionCodes[selected_option_idx]}"
     dlUrl="$baseUrl/fdroid/repo/${pkg}_$versionCode.apk"
     fileName="${appName}_v$versionName-$versionCode.apk"
     filePath="$Download/$fileName"
@@ -248,23 +248,23 @@ IzzyOnDroidSearch() {
       [ -n "$lastUrl" ] && appsList+=(Last)
       buttons=("<Select>" "<Back>")
       if menu appsList buttons; then
-        if [ "${appsList[selected]}" == "First" ]; then
+        if [ "${appsList[selected_option_idx]}" == "First" ]; then
           page=1
-        elif [ "${appsList[selected]}" == "Prev" ]; then
+        elif [ "${appsList[selected_option_idx]}" == "Prev" ]; then
           ((page--))
-        elif [ "${appsList[selected]}" == "Next" ]; then
+        elif [ "${appsList[selected_option_idx]}" == "Next" ]; then
           ((page++))
-        elif [ "${appsList[selected]}" == "Last" ]; then
+        elif [ "${appsList[selected_option_idx]}" == "Last" ]; then
           page=$(awk -F'/page/|\\?' '{print $2}' <<< "$lastUrl")
         else
-          downloadUrl="${downloadUrls[selected]}"
+          downloadUrl="${downloadUrls[selected_option_idx]}"
           [ "$repo" == "iod" ] && dlUrl="$baseUrl/fdroid/$downloadUrl" || dlUrl="$downloadUrl"
           pkg=$(basename "$dlUrl" | cut -d'_' -f1)
-          appName="${appNames[selected]}"
-          versionName="${versionNames[selected]}"
-          versionCode="${versionCodes[selected]}"
-          [ -z "$versionCode" ] && { versionCode="${downloadUrl##*_}"; versionCode="${versionCode%.apk}"; } 
-          sourceUrl=${sourceUrls[selected]}
+          appName="${appNames[selected_option_idx]}"
+          versionName="${versionNames[selected_option_idx]}"
+          versionCode="${versionCodes[selected_option_idx]}"
+          [ -z "$versionCode" ] && { versionCode="${downloadUrl##*_}"; versionCode="${versionCode%.apk}"; }
+          sourceUrl=${sourceUrls[selected_option_idx]}
           if [ "$repo" == "iod" ]; then
             echo -e "sourceUrl: $sourceUrl\npkgName: $pkg"
             iodPackagesIndex
@@ -308,7 +308,7 @@ sf() {
       mapfile -t modifiedTime < <(jq -r '.[].children[1].children[0].title' <<< "$filesJson")
       downloadsCount=($(jq -r '.[] | .children[3].children[1].children[0].children[0].text? // .children[3].children[1].children[0].text? // "0"' <<< "$filesJson"))
       parentFolder=$(pup '#parent_folder a attr{href}' <<< "$filesHtml")
-      
+
       [ -n "$parentFolder" ] && items=("Parent folder") || items=()
       for ((i=0; i<${#filesTitle[@]}; i++)); do
         items+=("${filesTitle[i]} | ${fileTypes[i]} | ${modifiedTime[i]} | ${downloadsCount[i]}")
@@ -316,12 +316,12 @@ sf() {
 
       buttons=("<Select>" "<Back>")
       if menu items buttons; then
-        if [ "${items[selected]}" == "Parent folder" ]; then
+        if [ "${items[selected_option_idx]}" == "Parent folder" ]; then
           filesUrl="$(dirname "$filesUrl")/"
           echo -e "parentFolderUrl: ${Blue}$filesUrl${Reset}"
           continue
         else
-          [ -n "$parentFolder" ] && selected=$((selected-1))
+          [ -n "$parentFolder" ] && selected=$((selected_option_idx-1))
           fileTitle="${filesTitle[selected]}"
           fileType="${fileTypes[selected]}"
           filesUrl="${filesUrls[selected]}"
@@ -371,10 +371,10 @@ APKComboVariants() {
   done
   buttons=("<Select>" "<Back>")
   if menu variantsList buttons fileHashs; then
-    version="${versionNames[selected]}"
-    arch="${archs[selected]}"
-    vtype="${vtypes[selected]}"
-    fileHash="${fileHashs[selected]}"
+    version="${versionNames[selected_option_idx]}"
+    arch="${archs[selected_option_idx]}"
+    vtype="${vtypes[selected_option_idx]}"
+    fileHash="${fileHashs[selected_option_idx]}"
     APKComboDlTokenGen
     echo -e "dlUrl: ${Blue}$dlUrl${Reset}"
     [ "$vtype" == "APK" ] && file_ext="apk" || file_ext="apks"
@@ -402,7 +402,7 @@ APKComboVersions() {
   done
   buttons=("<Select>" "<Back>")
   if menu versionsList buttons versionsUrl; then
-    versionUrl="${versionsUrl[selected]}"
+    versionUrl="${versionsUrl[selected_option_idx]}"
     echo -e "versionUrl: ${Blue}$versionUrl${Reset}"
     APKComboVariants
     return
@@ -429,8 +429,8 @@ APKComboSearch() {
     done
     buttons=("<Select>" "<Back>")
     if menu appsList buttons appUrls; then
-      appName="${appNames[selected]}"
-      appUrl="${appUrls[selected]}"
+      appName="${appNames[selected_option_idx]}"
+      appUrl="${appUrls[selected_option_idx]}"
       echo -e "appUrl: ${Blue}$appUrl${Reset}"
       APKComboVersions
       return
@@ -444,7 +444,7 @@ APKComboSearch() {
 
 aptoideSearch() {
   # baseUrl: https://github.com/Aptoide/aptoide-client-v8/blob/master/gradle.properties#L31 + https://github.com/Aptoide/aptoide-client-v8/blob/master/gradle.properties#L26 | https + ws75.aptoide.com
-  # apiUrl: baseUrl + https://github.com/Aptoide/aptoide-client-v8/blob/master/dataprovider/src/main/java/cm/aptoide/pt/dataprovider/ws/v7/V7.java | https://ws75.aptoide.com + /api/7/ 
+  # apiUrl: baseUrl + https://github.com/Aptoide/aptoide-client-v8/blob/master/dataprovider/src/main/java/cm/aptoide/pt/dataprovider/ws/v7/V7.java | https://ws75.aptoide.com + /api/7/
   aptoideApi="https://ws75.aptoide.com/api/7"
   # src: https://github.com/Aptoide/aptoide-client-v8/blob/master/dataprovider/src/main/java/cm/aptoide/pt/dataprovider/ws/v7/ListSearchAppsRequest.java
   aptoideSearchAPI="$aptoideApi/listSearchApps"
@@ -483,8 +483,8 @@ aptoideSearch() {
     done
     buttons=("<Select>" "<Back>")
     if menu appsList buttons; then
-      appId="${appsId[selected]}"
-      appName="${appNames[selected]}"
+      appId="${appsId[selected_option_idx]}"
+      appName="${appNames[selected_option_idx]}"
       echo "appName: $appName"
       return
     else
@@ -519,9 +519,9 @@ aptoideListAppVersions() {
   done
   buttons=("<Select>" "<Back>")
   if menu versionsList buttons; then
-    appId="${fileIds[selected]}"
-    vername="${vernames[selected]}"
-    vercode="${vercodes[selected]}"
+    appId="${fileIds[selected_option_idx]}"
+    vername="${vernames[selected_option_idx]}"
+    vercode="${vercodes[selected_option_idx]}"
     echo "selected: $vername ($vercode)"
     return
   else
@@ -585,7 +585,7 @@ aptoideAppInfo() {
   advertising=$(jq -r '.appcoins.advertising' <<< "$appMetaDataJson")
   billing=$(jq -r '.appcoins.billing' <<< "$appMetaDataJson")
   appVersionsListJson=$(jq -r '.versions.list' <<< "$appNodesJson")
-  
+
   echo "$name - APK Information"
   [ $pay == null ] && echo "Free: Yes" || echo "Free: No"
   [ $advertising == false ] && echo "containsAds: No" || echo "containsAds: Yes"
@@ -639,7 +639,7 @@ apkdoneSearch() {
       selected_app=0
       while true; do
         if menu appsList bButtons hrefs "" $selected_app; then
-          selected_app=$selected
+          selected_app=$selected_option_idx
           appURL="${hrefs[selected_app]}"
           dlPageURL="$appURL/download/"
           ownerName="${ownerNames[selected_app]}"
@@ -705,15 +705,15 @@ liteapksSearch() {
       [ $page -ne 1 ] && appsList+=("<")
       appsList+=(">")
       if menu appsList bButtons; then
-        if [ "${appsList[selected]}" == "<" ]; then
+        if [ "${appsList[selected_option_idx]}" == "<" ]; then
           ((page--))
-        elif [ "${appsList[selected]}" == ">" ]; then
+        elif [ "${appsList[selected_option_idx]}" == ">" ]; then
           ((page++))
         else
-          postId="${postsId[selected]}"
-          slug="${slugs[selected]}"
-          link="${links[selected]}"
-          title="${titles[selected]}"
+          postId="${postsId[selected_option_idx]}"
+          slug="${slugs[selected_option_idx]}"
+          link="${links[selected_option_idx]}"
+          title="${titles[selected_option_idx]}"
           echo -e "$info selected: $title\n$info appUrl: ${Blue}$link${Reset}"
           return
           break
@@ -791,11 +791,11 @@ liteapksVersionsUrl() {
   done
   buttons=("<Select>" "<Back>")
   if menu versionsList buttons; then
-    version="$(cut -d' ' -f1 <<< "${versions[selected]}" | cut -d'"' -f2)"
-    version_download_type="${version_download_types[selected]}"
-    version_download_size="${version_download_sizes[selected]}"
-    version_download_link="${version_download_links[selected]}"
-    version_download_note="${version_download_notes[selected]}"
+    version="$(cut -d' ' -f1 <<< "${versions[selected_option_idx]}" | cut -d'"' -f2)"
+    version_download_type="${version_download_types[selected_option_idx]}"
+    version_download_size="${version_download_sizes[selected_option_idx]}"
+    version_download_link="${version_download_links[selected_option_idx]}"
+    version_download_note="${version_download_notes[selected_option_idx]}"
     dlUrl=$(genExpiryTimestampUrl)
     echo -e "$info dlUrl: ${Blue}$dlUrl${Reset}"
     fileName="$name-${version_download_note}_$version.$version_download_type"
@@ -928,12 +928,12 @@ oSources() {
   selected_o_option=0
   other_options=(Codeberg IzzyOnDroid AppGallery SourceForge APKCombo Aptoide LITEAPKS)
   while true; do
-    menu other_options bButtons "" "" $selected_o_option && selected_o_option="$selected" || break
+    menu other_options bButtons "" "" $selected_o_option && selected_o_option="$selected_option_idx" || break
     case "${other_options[selected_o_option]}" in
       Codeberg)
         codebergWebSearch
         [ $? -ne 0 ] && continue
-      
+
         curl -fsL "$codebergReposUrl/${full_name}/releases/latest" >/dev/null 2>&1
         if [ $? -ne 0 ]; then
           codebergReleases
@@ -978,7 +978,7 @@ oSources() {
       AppGallery)
         appdlMethods=(byAppName byAppId byPackageName)
         menu appdlMethods bButtons || continue
-        case "${appdlMethods[selected]}" in
+        case "${appdlMethods[selected_option_idx]}" in
           byAppName) clientSearch ;;
           byAppId) clientAppDetailById ;;
           byPackageName) clientAppDetailByPackage ;;
